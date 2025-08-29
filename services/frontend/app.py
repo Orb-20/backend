@@ -17,18 +17,26 @@ st.set_page_config(
 # --- Styling ---
 st.markdown("""
 <style>
+    /* General app background */
     .stApp {
-        background-color: #f0f2f6;
+        background-color: #1E1F30;
     }
+
+    /* Main container (using Streamlit's generated class) */
     .st-emotion-cache-1y4p8pa {
         max-width: 100%;
     }
+
+    /* Chat message bubble */
     .stChatMessage {
-        background-color: #ffffff;
+        background-color: #000000;
         border-radius: 10px;
         padding: 15px;
         box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        color: #000000; /* This is the fix: sets a dark text color */
     }
+
+    /* Button styling */
     .stButton>button {
         border-radius: 8px;
         border: 1px solid transparent;
