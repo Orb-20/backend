@@ -1,0 +1,102 @@
+{
+  "collections": [
+    "argo_levels_gpu",
+    "argo_profiles_gpu",
+    "floatchat_levels",
+    "argo_float_metadata",
+    "floatchat_profiles",
+    "floatchat"
+  ],
+  "count": 50,
+  "sample_docs": {
+    "ids": [
+      "table:spatial_ref_sys",
+      "col:spatial_ref_sys:srid",
+      "col:spatial_ref_sys:auth_name",
+      "col:spatial_ref_sys:auth_srid",
+      "col:spatial_ref_sys:srtext"
+    ],
+    "embeddings": null,
+    "metadatas": [
+      {
+        "table": "spatial_ref_sys"
+      },
+      {
+        "column": "srid",
+        "table": "spatial_ref_sys",
+        "dtype": "integer"
+      },
+      {
+        "column": "auth_name",
+        "dtype": "character varying",
+        "table": "spatial_ref_sys"
+      },
+      {
+        "column": "auth_srid",
+        "dtype": "integer",
+        "table": "spatial_ref_sys"
+      },
+      {
+        "column": "srtext",
+        "table": "spatial_ref_sys",
+        "dtype": "character varying"
+      }
+    ],
+    "documents": [
+      "Table 'spatial_ref_sys' with columns: srid, auth_name, auth_srid, srtext, proj4text.",
+      "Column 'srid' (integer).",
+      "Column 'auth_name' (character varying).",
+      "Column 'auth_srid' (integer).",
+      "Column 'srtext' (character varying)."
+    ],
+    "data": null,
+    "uris": null,
+    "included": [
+      "metadatas",
+      "documents"
+    ]
+  },
+  "vector_dims_samples": [],
+  "retrieval_latency": {
+    "median_ms": 0.0011920928955078125,
+    "mean_ms": 0.0016424391004774305,
+    "samples": [
+      {
+        "query": "What columns are in the levels table?",
+        "top_docs": [],
+        "top_ids": []
+      },
+      {
+        "query": "How are missing values represented?",
+        "top_docs": [],
+        "top_ids": []
+      },
+      {
+        "query": "How to join profiles and levels?",
+        "top_docs": [],
+        "top_ids": []
+      }
+    ],
+    "all_latencies_ms": [
+      0.0045299530029296875,
+      0.002384185791015625,
+      0.001430511474609375,
+      0.00095367431640625,
+      0.0011920928955078125,
+      0.0011920928955078125,
+      0.0011920928955078125,
+      0.00095367431640625,
+      0.00095367431640625
+    ]
+  },
+  "precision_at_k": {
+    "cases": [
+      {
+        "query": "Which column stores salinity?",
+        "precision_at_3": 0.0,
+        "retrieved_ids": []
+      }
+    ],
+    "avg_precision_at_3": 0.0
+  }
+}

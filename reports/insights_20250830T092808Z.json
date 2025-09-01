@@ -1,0 +1,2255 @@
+{
+  "timestamp": "20250830T092808Z",
+  "db": {
+    "host": "localhost",
+    "port": 5432,
+    "db": "agro"
+  },
+  "inventory": {
+    "profiles_columns": [
+      {
+        "column_name": "profile_id",
+        "data_type": "bigint"
+      },
+      {
+        "column_name": "source_file",
+        "data_type": "text"
+      },
+      {
+        "column_name": "profile_index_in_file",
+        "data_type": "integer"
+      },
+      {
+        "column_name": "platform_number",
+        "data_type": "text"
+      },
+      {
+        "column_name": "cycle_number",
+        "data_type": "integer"
+      },
+      {
+        "column_name": "juld",
+        "data_type": "timestamp with time zone"
+      },
+      {
+        "column_name": "latitude",
+        "data_type": "double precision"
+      },
+      {
+        "column_name": "longitude",
+        "data_type": "double precision"
+      },
+      {
+        "column_name": "direction",
+        "data_type": "text"
+      },
+      {
+        "column_name": "data_mode",
+        "data_type": "text"
+      },
+      {
+        "column_name": "project_name",
+        "data_type": "text"
+      },
+      {
+        "column_name": "geom",
+        "data_type": "USER-DEFINED"
+      }
+    ],
+    "levels_columns": [
+      {
+        "column_name": "level_id",
+        "data_type": "bigint"
+      },
+      {
+        "column_name": "profile_id",
+        "data_type": "bigint"
+      },
+      {
+        "column_name": "level_index",
+        "data_type": "integer"
+      },
+      {
+        "column_name": "pres_dbar",
+        "data_type": "double precision"
+      },
+      {
+        "column_name": "temp_degc",
+        "data_type": "double precision"
+      },
+      {
+        "column_name": "psal_psu",
+        "data_type": "double precision"
+      }
+    ]
+  },
+  "results": {
+    "counts": {
+      "profiles_rows": 2433,
+      "levels_rows": 2577293,
+      "unique_profiles_in_levels": 2433,
+      "unique_platforms": 720
+    },
+    "temporal": {
+      "min_juld": "2022-01-01 00:29:53+00:00",
+      "max_juld": "2022-01-31 23:46:06+00:00",
+      "monthly_counts": [
+        {
+          "month": "2022-01-01T00:00:00+00:00",
+          "count": 2433
+        }
+      ]
+    },
+    "spatial": {
+      "bbox": {
+        "lat_min": -67.83147430419922,
+        "lat_max": 25.53076,
+        "lon_min": 20.42919,
+        "lon_max": 144.7646
+      },
+      "grid_top": [
+        {
+          "lat_bin": 20.0,
+          "lon_bin": 60.0,
+          "count": 53
+        },
+        {
+          "lat_bin": 15.0,
+          "lon_bin": 55.0,
+          "count": 31
+        },
+        {
+          "lat_bin": 20.0,
+          "lon_bin": 55.0,
+          "count": 29
+        },
+        {
+          "lat_bin": -20.0,
+          "lon_bin": 90.0,
+          "count": 28
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 80.0,
+          "count": 27
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 125.0,
+          "count": 27
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 140.0,
+          "count": 26
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 95.0,
+          "count": 23
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 105.0,
+          "count": 23
+        },
+        {
+          "lat_bin": 15.0,
+          "lon_bin": 60.0,
+          "count": 23
+        },
+        {
+          "lat_bin": -20.0,
+          "lon_bin": 105.0,
+          "count": 22
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 100.0,
+          "count": 22
+        },
+        {
+          "lat_bin": 0.0,
+          "lon_bin": 85.0,
+          "count": 21
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 120.0,
+          "count": 21
+        },
+        {
+          "lat_bin": -25.0,
+          "lon_bin": 105.0,
+          "count": 20
+        },
+        {
+          "lat_bin": -10.0,
+          "lon_bin": 80.0,
+          "count": 19
+        },
+        {
+          "lat_bin": 10.0,
+          "lon_bin": 65.0,
+          "count": 19
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 80.0,
+          "count": 18
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 90.0,
+          "count": 18
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 85.0,
+          "count": 18
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 120.0,
+          "count": 18
+        },
+        {
+          "lat_bin": 0.0,
+          "lon_bin": 80.0,
+          "count": 18
+        },
+        {
+          "lat_bin": 15.0,
+          "lon_bin": 65.0,
+          "count": 18
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 70.0,
+          "count": 17
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 110.0,
+          "count": 17
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 45.0,
+          "count": 17
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 125.0,
+          "count": 17
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 95.0,
+          "count": 17
+        },
+        {
+          "lat_bin": -5.0,
+          "lon_bin": 90.0,
+          "count": 17
+        },
+        {
+          "lat_bin": -5.0,
+          "lon_bin": 80.0,
+          "count": 17
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 110.0,
+          "count": 16
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 25.0,
+          "count": 16
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 105.0,
+          "count": 16
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 135.0,
+          "count": 16
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 100.0,
+          "count": 15
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 70.0,
+          "count": 15
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 85.0,
+          "count": 15
+        },
+        {
+          "lat_bin": -20.0,
+          "lon_bin": 110.0,
+          "count": 15
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 65.0,
+          "count": 15
+        },
+        {
+          "lat_bin": 5.0,
+          "lon_bin": 60.0,
+          "count": 15
+        },
+        {
+          "lat_bin": -5.0,
+          "lon_bin": 60.0,
+          "count": 14
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 35.0,
+          "count": 14
+        },
+        {
+          "lat_bin": -20.0,
+          "lon_bin": 65.0,
+          "count": 14
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 70.0,
+          "count": 14
+        },
+        {
+          "lat_bin": -15.0,
+          "lon_bin": 85.0,
+          "count": 14
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 80.0,
+          "count": 13
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 45.0,
+          "count": 13
+        },
+        {
+          "lat_bin": 25.0,
+          "lon_bin": 55.0,
+          "count": 13
+        },
+        {
+          "lat_bin": 10.0,
+          "lon_bin": 85.0,
+          "count": 13
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 75.0,
+          "count": 13
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 130.0,
+          "count": 13
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 105.0,
+          "count": 13
+        },
+        {
+          "lat_bin": 0.0,
+          "lon_bin": 90.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 140.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -20.0,
+          "lon_bin": 100.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 115.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 65.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 45.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 85.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 25.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 40.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -15.0,
+          "lon_bin": 65.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 70.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 35.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -15.0,
+          "lon_bin": 75.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 40.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 115.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -25.0,
+          "lon_bin": 65.0,
+          "count": 12
+        },
+        {
+          "lat_bin": -20.0,
+          "lon_bin": 95.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 85.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 25.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 120.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 130.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 30.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 105.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 100.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 110.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 110.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 105.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -15.0,
+          "lon_bin": 100.0,
+          "count": 11
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 35.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 80.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 130.0,
+          "count": 10
+        },
+        {
+          "lat_bin": 5.0,
+          "lon_bin": 85.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -5.0,
+          "lon_bin": 65.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 105.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 40.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 130.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 55.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -25.0,
+          "lon_bin": 100.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -25.0,
+          "lon_bin": 75.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 95.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 130.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 75.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 100.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -25.0,
+          "lon_bin": 70.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 60.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -70.0,
+          "lon_bin": 65.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 125.0,
+          "count": 10
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 125.0,
+          "count": 9
+        },
+        {
+          "lat_bin": 0.0,
+          "lon_bin": 70.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 115.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 55.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 45.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -15.0,
+          "lon_bin": 55.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 50.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -15.0,
+          "lon_bin": 90.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -15.0,
+          "lon_bin": 115.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 75.0,
+          "count": 9
+        },
+        {
+          "lat_bin": 10.0,
+          "lon_bin": 80.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 50.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 85.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 95.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 90.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -65.0,
+          "lon_bin": 120.0,
+          "count": 9
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 70.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 60.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 65.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -65.0,
+          "lon_bin": 65.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 95.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 80.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 55.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 30.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -65.0,
+          "lon_bin": 105.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -5.0,
+          "lon_bin": 85.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 90.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 45.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 115.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 140.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -5.0,
+          "lon_bin": 50.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -25.0,
+          "lon_bin": 60.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 40.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 75.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 40.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 20.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 80.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -15.0,
+          "lon_bin": 60.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -20.0,
+          "lon_bin": 75.0,
+          "count": 8
+        },
+        {
+          "lat_bin": 15.0,
+          "lon_bin": 85.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 35.0,
+          "count": 8
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 45.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 50.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -20.0,
+          "lon_bin": 60.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 60.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -65.0,
+          "lon_bin": 75.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -10.0,
+          "lon_bin": 60.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -20.0,
+          "lon_bin": 70.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 75.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -10.0,
+          "lon_bin": 40.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -65.0,
+          "lon_bin": 140.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -10.0,
+          "lon_bin": 55.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -65.0,
+          "lon_bin": 135.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -5.0,
+          "lon_bin": 70.0,
+          "count": 7
+        },
+        {
+          "lat_bin": 5.0,
+          "lon_bin": 55.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 50.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -5.0,
+          "lon_bin": 75.0,
+          "count": 7
+        },
+        {
+          "lat_bin": -5.0,
+          "lon_bin": 95.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 120.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 135.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 110.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 40.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -65.0,
+          "lon_bin": 50.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -70.0,
+          "lon_bin": 70.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 125.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 90.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -15.0,
+          "lon_bin": 80.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -5.0,
+          "lon_bin": 55.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 25.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -25.0,
+          "lon_bin": 95.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 55.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -15.0,
+          "lon_bin": 50.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 60.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -35.0,
+          "lon_bin": 85.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 30.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -65.0,
+          "lon_bin": 130.0,
+          "count": 6
+        },
+        {
+          "lat_bin": 5.0,
+          "lon_bin": 50.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 70.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -25.0,
+          "lon_bin": 80.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -65.0,
+          "lon_bin": 90.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -25.0,
+          "lon_bin": 90.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -70.0,
+          "lon_bin": 105.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -70.0,
+          "lon_bin": 90.0,
+          "count": 6
+        },
+        {
+          "lat_bin": 0.0,
+          "lon_bin": 75.0,
+          "count": 6
+        },
+        {
+          "lat_bin": 5.0,
+          "lon_bin": 90.0,
+          "count": 6
+        },
+        {
+          "lat_bin": 15.0,
+          "lon_bin": 70.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 40.0,
+          "count": 6
+        },
+        {
+          "lat_bin": -60.0,
+          "lon_bin": 30.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 30.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -30.0,
+          "lon_bin": 95.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -20.0,
+          "lon_bin": 80.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -55.0,
+          "lon_bin": 90.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 95.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -45.0,
+          "lon_bin": 90.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -65.0,
+          "lon_bin": 115.0,
+          "count": 5
+        },
+        {
+          "lat_bin": 0.0,
+          "lon_bin": 55.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -40.0,
+          "lon_bin": 50.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -10.0,
+          "lon_bin": 65.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 135.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -65.0,
+          "lon_bin": 45.0,
+          "count": 5
+        },
+        {
+          "lat_bin": -50.0,
+          "lon_bin": 35.0,
+          "count": 5
+        }
+      ]
+    },
+    "depth": {
+      "p01": 20.0,
+      "p05": 110.0,
+      "p25": 620.0,
+      "p50": 1529.9599609375,
+      "p75": 99999.0,
+      "p95": 99999.0,
+      "p99": 99999.0
+    },
+    "variable_completeness": [
+      {
+        "column": "pres_dbar",
+        "notnull": 2577293,
+        "percent": 100.0
+      },
+      {
+        "column": "temp_degc",
+        "notnull": 2577293,
+        "percent": 100.0
+      },
+      {
+        "column": "psal_psu",
+        "notnull": 2577293,
+        "percent": 100.0
+      }
+    ],
+    "qc_flag_distribution": {},
+    "ts_correlation": {
+      "temp_salin_corr": 0.9910791534853888
+    },
+    "surface_monthly": [],
+    "top_floats": [
+      {
+        "platform_number": "6903060 ",
+        "n_profiles": 16
+      },
+      {
+        "platform_number": "6903007 ",
+        "n_profiles": 16
+      },
+      {
+        "platform_number": "6903059 ",
+        "n_profiles": 16
+      },
+      {
+        "platform_number": "6903062 ",
+        "n_profiles": 15
+      },
+      {
+        "platform_number": "6903058 ",
+        "n_profiles": 15
+      },
+      {
+        "platform_number": "6903063 ",
+        "n_profiles": 15
+      },
+      {
+        "platform_number": "6903046 ",
+        "n_profiles": 15
+      },
+      {
+        "platform_number": "6903008 ",
+        "n_profiles": 15
+      },
+      {
+        "platform_number": "7900922 ",
+        "n_profiles": 14
+      },
+      {
+        "platform_number": "5906623 ",
+        "n_profiles": 12
+      },
+      {
+        "platform_number": "1902332 ",
+        "n_profiles": 6
+      },
+      {
+        "platform_number": "2902854 ",
+        "n_profiles": 6
+      },
+      {
+        "platform_number": "2902758 ",
+        "n_profiles": 6
+      },
+      {
+        "platform_number": "6903070 ",
+        "n_profiles": 6
+      },
+      {
+        "platform_number": "5902347 ",
+        "n_profiles": 6
+      },
+      {
+        "platform_number": "2902852 ",
+        "n_profiles": 6
+      },
+      {
+        "platform_number": "7900925 ",
+        "n_profiles": 6
+      },
+      {
+        "platform_number": "2902710 ",
+        "n_profiles": 6
+      },
+      {
+        "platform_number": "2902775 ",
+        "n_profiles": 6
+      },
+      {
+        "platform_number": "6902947 ",
+        "n_profiles": 6
+      }
+    ],
+    "profile_depths_top": [
+      {
+        "profile_id": 1,
+        "max_depth": 99999.0,
+        "min_depth": 4.199999809265137
+      },
+      {
+        "profile_id": 2,
+        "max_depth": 99999.0,
+        "min_depth": 2.4000000953674316
+      },
+      {
+        "profile_id": 3,
+        "max_depth": 99999.0,
+        "min_depth": 2.9000000953674316
+      },
+      {
+        "profile_id": 4,
+        "max_depth": 99999.0,
+        "min_depth": 3.9000000953674316
+      },
+      {
+        "profile_id": 5,
+        "max_depth": 99999.0,
+        "min_depth": 4.400000095367432
+      },
+      {
+        "profile_id": 6,
+        "max_depth": 99999.0,
+        "min_depth": 4.300000190734863
+      },
+      {
+        "profile_id": 7,
+        "max_depth": 99999.0,
+        "min_depth": 1.1200000047683716
+      },
+      {
+        "profile_id": 8,
+        "max_depth": 99999.0,
+        "min_depth": 4.0
+      },
+      {
+        "profile_id": 9,
+        "max_depth": 99999.0,
+        "min_depth": 4.199999809265137
+      },
+      {
+        "profile_id": 10,
+        "max_depth": 99999.0,
+        "min_depth": 1.2400000095367432
+      },
+      {
+        "profile_id": 11,
+        "max_depth": 99999.0,
+        "min_depth": 4.400000095367432
+      },
+      {
+        "profile_id": 12,
+        "max_depth": 99999.0,
+        "min_depth": 1.1200000047683716
+      },
+      {
+        "profile_id": 13,
+        "max_depth": 99999.0,
+        "min_depth": 4.300000190734863
+      },
+      {
+        "profile_id": 14,
+        "max_depth": 99999.0,
+        "min_depth": 1.2000000476837158
+      },
+      {
+        "profile_id": 15,
+        "max_depth": 99999.0,
+        "min_depth": 0.9599999785423279
+      },
+      {
+        "profile_id": 16,
+        "max_depth": 99999.0,
+        "min_depth": 5.400000095367432
+      },
+      {
+        "profile_id": 17,
+        "max_depth": 99999.0,
+        "min_depth": 5.400000095367432
+      },
+      {
+        "profile_id": 18,
+        "max_depth": 99999.0,
+        "min_depth": 5.5
+      },
+      {
+        "profile_id": 19,
+        "max_depth": 99999.0,
+        "min_depth": 4.300000190734863
+      },
+      {
+        "profile_id": 0,
+        "max_depth": 99999.0,
+        "min_depth": 1.159999966621399
+      }
+    ],
+    "ts_sample_count": 20000,
+    "outliers": {
+      "latitude_out_of_bounds": {
+        "type": "latitude_out_of_bounds",
+        "count_sample": 0,
+        "sample_rows": []
+      },
+      "pressure_out_of_bounds": {
+        "type": "pressure_out_of_bounds",
+        "count_sample": 10000,
+        "sample_rows": [
+          {
+            "level_id": 65057,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65058,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65059,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65060,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65061,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65062,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65063,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65064,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65065,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65066,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65067,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65068,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65069,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65070,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65071,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65072,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65073,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65074,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65075,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65076,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65077,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65078,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65079,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65080,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65081,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65082,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65083,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65084,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65085,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65086,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65087,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65088,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65089,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65090,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65091,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65092,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65093,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65094,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65095,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65096,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65097,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65098,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65099,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65100,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65101,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65102,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65103,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65104,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65105,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          },
+          {
+            "level_id": 65106,
+            "profile_id": 64,
+            "pres_dbar": 99999.0
+          }
+        ]
+      },
+      "temp_out_of_bounds": {
+        "type": "temp_out_of_bounds",
+        "count_sample": 10000,
+        "sample_rows": [
+          {
+            "level_id": 87313,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87314,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87315,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87316,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87317,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87318,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87319,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87320,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87321,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87322,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87323,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87324,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87325,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87326,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87327,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87328,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87329,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87330,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87331,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87332,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87333,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87334,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87335,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87336,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87337,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87338,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87339,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87340,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87341,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87342,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87343,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87344,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87345,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87346,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87347,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87348,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87349,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87350,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87351,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87352,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87353,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87354,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87355,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87356,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87357,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87358,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87359,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87360,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87361,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          },
+          {
+            "level_id": 87362,
+            "profile_id": 85,
+            "temp_degc": 99999.0
+          }
+        ]
+      },
+      "salinity_out_of_bounds": {
+        "type": "salinity_out_of_bounds",
+        "count_sample": 10000,
+        "sample_rows": [
+          {
+            "level_id": 106145,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106146,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106147,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106148,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106149,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106150,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106151,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106152,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106153,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106154,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106155,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106156,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106157,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106158,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106159,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106160,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106161,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106162,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106163,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106164,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106165,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106166,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106167,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106168,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106169,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106170,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106171,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106172,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106173,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106174,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106175,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106176,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106177,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106178,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106179,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106180,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106181,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106182,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106183,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106184,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106185,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106186,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106187,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106188,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106189,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106190,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106191,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106192,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106193,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          },
+          {
+            "level_id": 106194,
+            "profile_id": 101,
+            "psal_psu": 99999.0
+          }
+        ]
+      }
+    },
+    "explain": {
+      "geo_explain": [
+        {
+          "QUERY PLAN": [
+            {
+              "Plan": {
+                "Node Type": "Limit",
+                "Parallel Aware": false,
+                "Startup Cost": 0.0,
+                "Total Cost": 60910.33,
+                "Plan Rows": 1,
+                "Plan Width": 8,
+                "Actual Startup Time": 58.427,
+                "Actual Total Time": 58.429,
+                "Actual Rows": 0,
+                "Actual Loops": 1,
+                "Shared Hit Blocks": 128,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Relation Name": "profiles",
+                    "Alias": "profiles",
+                    "Startup Cost": 0.0,
+                    "Total Cost": 60910.33,
+                    "Plan Rows": 1,
+                    "Plan Width": 8,
+                    "Actual Startup Time": 58.426,
+                    "Actual Total Time": 58.426,
+                    "Actual Rows": 0,
+                    "Actual Loops": 1,
+                    "Filter": "((geom IS NOT NULL) AND st_dwithin(geom, '0101000020E610000000000000000000000000000000000000'::geography, '200000'::double precision, true))",
+                    "Rows Removed by Filter": 2433,
+                    "Shared Hit Blocks": 128,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  }
+                ]
+              },
+              "Planning": {
+                "Shared Hit Blocks": 56,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0
+              },
+              "Planning Time": 24.833,
+              "Triggers": [],
+              "Execution Time": 59.036
+            }
+          ]
+        }
+      ],
+      "time_explain": [
+        {
+          "QUERY PLAN": [
+            {
+              "Plan": {
+                "Node Type": "Limit",
+                "Parallel Aware": false,
+                "Startup Cost": 0.0,
+                "Total Cost": 4.14,
+                "Plan Rows": 100,
+                "Plan Width": 8,
+                "Actual Startup Time": 0.007,
+                "Actual Total Time": 0.032,
+                "Actual Rows": 100,
+                "Actual Loops": 1,
+                "Shared Hit Blocks": 3,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Relation Name": "profiles",
+                    "Alias": "profiles",
+                    "Startup Cost": 0.0,
+                    "Total Cost": 97.5,
+                    "Plan Rows": 2354,
+                    "Plan Width": 8,
+                    "Actual Startup Time": 0.005,
+                    "Actual Total Time": 0.022,
+                    "Actual Rows": 100,
+                    "Actual Loops": 1,
+                    "Filter": "((juld >= '2022-01-01 00:00:00+00'::timestamp with time zone) AND (juld <= '2022-01-31 00:00:00+00'::timestamp with time zone))",
+                    "Rows Removed by Filter": 0,
+                    "Shared Hit Blocks": 3,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  }
+                ]
+              },
+              "Planning": {
+                "Shared Hit Blocks": 6,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0
+              },
+              "Planning Time": 0.091,
+              "Triggers": [],
+              "Execution Time": 0.046
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

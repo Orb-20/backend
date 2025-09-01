@@ -1,7 +1,7 @@
 from sqlalchemy import create_engine, text
 import os
 
-POSTGRES_URL = os.environ.get("POSTGRES_URL") or     f"postgresql+psycopg2://{os.environ.get('POSTGRES_USER','argo')}:{os.environ.get('POSTGRES_PASSWORD','argo')}@{os.environ.get('POSTGRES_HOST','localhost')}:{os.environ.get('POSTGRES_PORT','5432')}/{os.environ.get('POSTGRES_DB','argo')}"
+POSTGRES_URL = os.environ.get("POSTGRES_URL") or     f"postgresql+psycopg2://{os.environ.get('POSTGRES_USER','agro')}:{os.environ.get('POSTGRES_PASSWORD','agro')}@{os.environ.get('POSTGRES_HOST','localhost')}:{os.environ.get('POSTGRES_PORT','5432')}/{os.environ.get('POSTGRES_DB','agro')}"
 
 def main():
     engine = create_engine(POSTGRES_URL, future=True)

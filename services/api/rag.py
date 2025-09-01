@@ -103,7 +103,7 @@ except Exception as e:
 
 
 # --- LLM and Prompt Engineering ---
-llm = ChatGoogleGenerativeAI(model=os.getenv("GEMINI_MODEL", "gemini-pro"), temperature=0)
+llm = ChatGoogleGenerativeAI(model=os.getenv("GEMINI_MODEL", "gemini-1.5-flash"), temperature=0)
 
 prompt_template = """
 You are an expert AI assistant that converts natural language questions about ARGO oceanographic data into SQL queries.
@@ -191,7 +191,7 @@ async def handle_query(request: QueryRequest):
         If the data is empty, state that no results were found.
         If there are results, summarize them clearly.
         """
-        response_llm = ChatGoogleGenerativeAI(model=os.getenv("GEMINI_MODEL", "gemini-pro"), temperature=0.2)
+        response_llm = ChatGoogleGenerativeAI(model=os.getenv("GEMINI_MODEL", "gemini-1.5-flash"), temperature=0.2)
         natural_language_response = response_llm.invoke(response_prompt).content
 
         return QueryResponse(

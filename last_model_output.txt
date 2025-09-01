@@ -1,0 +1,4 @@
+{
+"sql": "SELECT MIN(t2.temp_degc) AS min_temp FROM profiles t1 JOIN levels t2 ON t1.profile_id = t2.profile_id WHERE t2.temp_degc < 9000",
+"params": {}
+}

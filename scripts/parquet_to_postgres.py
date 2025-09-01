@@ -16,7 +16,7 @@ load_dotenv()
 # Postgres connection env (defaults can be changed)
 PG_HOST = os.getenv("POSTGRES_HOST", "localhost")
 PG_PORT = int(os.getenv("POSTGRES_PORT", "5432"))
-PG_DB = os.getenv("POSTGRES_DB", "argo")
+PG_DB = os.getenv("POSTGRES_DB", "agro")
 PG_USER = os.getenv("POSTGRES_USER", "agro")
 PG_PASS = os.getenv("POSTGRES_PASSWORD", "agro")
 

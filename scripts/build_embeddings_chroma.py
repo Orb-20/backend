@@ -1,26 +1,25 @@
 # scripts/build_embeddings_chroma.py
 import os
-import math
 import time
 from dotenv import load_dotenv
-from io import StringIO
-
 import pandas as pd
 import numpy as np
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from sentence_transformers import SentenceTransformer
-
 import chromadb
+import torch
 
 load_dotenv()
 
 # ---------- Config ----------
+# Use 'localhost' when running the script directly on your machine.
+# The Docker services (API, frontend) will use the service names from docker-compose.
 PG = {
-    "host": os.getenv("POSTGRES_HOST", "localhost"),
-    "port": os.getenv("POSTGRES_PORT", "5432"),
-    "db": os.getenv("POSTGRES_DB", "argo"),
-    "user": os.getenv("POSTGRES_USER", "argo"),
-    "pw": os.getenv("POSTGRES_PASSWORD", "argo"),
+    "host": os.getenv("POSTRES_HOST", "localhost"),
+    "port": os.getenv("POSTRES_PORT", "5432"),
+    "db": os.getenv("POSTRES_DB", "argo"),
+    "user": os.getenv("POSTRES_USER", "argo"),
+    "pw": os.getenv("POSTRES_PASSWORD", "argo"),
 }
 PG_URL = f"postgresql+psycopg2://{PG['user']}:{PG['pw']}@{PG['host']}:{PG['port']}/{PG['db']}"
 
@@ -33,189 +32,123 @@ BATCH_SIZE = int(os.getenv("EMBED_BATCH", "512"))
 
 # ---------- Helpers ----------
 def create_db_engine():
+    """Creates a new SQLAlchemy engine."""
     return create_engine(PG_URL, future=True)
 
 def create_chroma_client(host=CHROMA_HOST, port=CHROMA_PORT):
-    """
-    Try to create an HTTP client (if chroma server is running and HttpClient exists),
-    otherwise fall back to in-process client chromadb.Client().
-    """
-    # Try HttpClient if available (some package versions expose this)
+    """Creates a ChromaDB client."""
     try:
-        if hasattr(chromadb, "HttpClient"):
-            client = chromadb.HttpClient(host=host, port=port)
-            print(f"Using chromadb.HttpClient -> {host}:{port}")
-            return client
-    except Exception:
-        pass
-
-    # Some versions used Settings(... chroma_api_impl="rest") but earlier error shows that isn't available.
-    # Fall back to local client (in-process)
-    try:
-        client = chromadb.Client()
-        print("Using chromadb.Client (in-process).")
+        client = chromadb.HttpClient(host=host, port=port)
+        print(f"Using chromadb.HttpClient -> {host}:{port}")
         return client
     except Exception as e:
-        raise RuntimeError(
-            "Failed to create chromadb client (tried HttpClient and Client()). "
-            "If you want to connect to a remote chroma server, make sure your chromadb package "
-            "version supports HttpClient or the REST Settings API. Error: " + str(e)
-        )
-
-def get_or_create_collection(client, name):
-    # try get_collection, else create_collection
-    try:
-        coll = client.get_collection(name)
-        print("Found existing collection:", name)
-        return coll
-    except Exception:
-        try:
-            coll = client.create_collection(name=name)
-            print("Created collection:", name)
-            return coll
-        except Exception as e:
-            # Some versions offer get_or_create_collection
-            if hasattr(client, "get_or_create_collection"):
-                coll = client.get_or_create_collection(name=name)
-                print("Get-or-created collection:", name)
-                return coll
-            raise RuntimeError("Could not get/create collection: " + str(e))
+        raise RuntimeError(f"Failed to create chromadb.HttpClient: {e}")
 
 def sanitize_value(v):
-    """Convert numpy / pandas types to plain python types and Timestamps to ISO strings."""
-    if v is None:
+    """Sanitizes values for metadata."""
+    if v is None or pd.isna(v):
         return None
-    if isinstance(v, (np.integer,)):
+    if isinstance(v, (np.integer, int)):
         return int(v)
-    if isinstance(v, (np.floating,)):
-        if np.isnan(v):
-            return None
-        return float(v)
-    if isinstance(v, (np.bool_ , bool)):
-        return bool(v)
-    if isinstance(v, (pd.Timestamp,)):
-        if pd.isna(v):
-            return None
-        # ISO string
+    if isinstance(v, (np.floating, float)):
+        return float(v) if not np.isnan(v) else None
+    if isinstance(v, pd.Timestamp):
         return v.isoformat()
-    if isinstance(v, (bytes, bytearray)):
-        try:
-            return v.decode("utf-8", "ignore")
-        except Exception:
-            return str(v)
-    # pandas NA
-    if v is pd.NA:
-        return None
-    # fallback
-    try:
-        return int(v)
-    except Exception:
-        try:
-            return float(v)
-        except Exception:
-            try:
-                return str(v)
-            except Exception:
-                return None
+    return str(v)
 
 def row_to_metadata(row_dict):
-    """Make metadata dict JSON-serializable"""
-    out = {}
-    for k, v in row_dict.items():
-        out[k] = sanitize_value(v)
-    return out
+    """Converts a dictionary to a metadata dictionary with sanitized values."""
+    return {k: sanitize_value(v) for k, v in row_dict.items()}
 
 # ---------- Core ----------
 def fetch_profiles(limit=None):
+    """Fetches profiles from the database."""
+    print("Connecting to database...")
     engine = create_db_engine()
     sql = "SELECT profile_id, platform_number, cycle_number, juld, latitude, longitude, data_mode, source_file FROM profiles ORDER BY profile_id"
     if limit:
         sql += f" LIMIT {int(limit)}"
     with engine.connect() as conn:
+        print("Successfully connected to the database. Fetching profiles...")
         df = pd.read_sql(sql, conn)
+    print(f"Found {len(df)} profiles.")
     return df
 
 def build_text_for_row(row):
-    # concise and consistent text
-    juld = row.get("juld")
-    juld_str = pd.to_datetime(juld).isoformat() if pd.notnull(juld) else "unknown"
+    """Builds a descriptive text string for a given profile row."""
+    juld_str = pd.to_datetime(row.get("juld")).isoformat() if pd.notnull(row.get("juld")) else "unknown"
     lat = sanitize_value(row.get("latitude"))
     lon = sanitize_value(row.get("longitude"))
     plat = sanitize_value(row.get("platform_number"))
     cyc = sanitize_value(row.get("cycle_number"))
-    mode = sanitize_value(row.get("data_mode"))
-    src = sanitize_value(row.get("source_file"))
     pid = sanitize_value(row.get("profile_id"))
-    return f"profile {pid} | platform {plat} | cycle {cyc} | date {juld_str} | loc {lat},{lon} | mode {mode} | file {src}"
+    return f"profile {pid} | platform {plat} | cycle {cyc} | date {juld_str} | location {lat},{lon}"
 
 def compute_and_upsert_embeddings(limit=None):
+    """
+    Fetches profiles, computes embeddings, and upserts them into ChromaDB.
+    This function will first delete the existing collection to ensure a fresh start.
+    """
     df = fetch_profiles(limit=limit)
     if df.empty:
-        print("No profiles found.")
+        print("No profiles found to embed.")
         return
 
-    # ensure profile_id is string IDs
-    ids = [str(int(x)) for x in df["profile_id"].tolist()]
-
+    ids = [str(int(x)) for x in df["profile_id"]]
     texts = [build_text_for_row(r) for _, r in df.iterrows()]
     metadatas = [row_to_metadata(r.to_dict()) for _, r in df.iterrows()]
 
-    print("Loaded", len(texts), "profiles for embeddings.")
+    print(f"Loaded {len(texts)} profiles for embedding.")
 
-    # load model
-    model = SentenceTransformer(EMBED_MODEL_NAME)
-    print("Model loaded:", EMBED_MODEL_NAME)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    print(f"Using device: {device}")
 
-    # Chromadb client + collection
+    model = SentenceTransformer(EMBED_MODEL_NAME, device=device)
+    print(f"Model '{EMBED_MODEL_NAME}' loaded on {device}.")
+
     client = create_chroma_client()
-    coll = get_or_create_collection(client, COLLECTION_NAME)
 
-    # choose API: upsert preferred, fallback to add
-    use_upsert = hasattr(coll, "upsert")
-    use_add = hasattr(coll, "add")
-    if not use_upsert and not use_add:
-        raise RuntimeError("Chroma collection does not expose upsert or add methods. Unsupported chromadb version.")
+    try:
+        client.delete_collection(name=COLLECTION_NAME)
+        print(f"Successfully deleted existing collection: '{COLLECTION_NAME}'")
+    except Exception:
+        print(f"Collection '{COLLECTION_NAME}' not found, creating a new one.")
 
-    n = len(texts)
-    for start in range(0, n, BATCH_SIZE):
-        end = min(start + BATCH_SIZE, n)
-        batch_texts = texts[start:end]
-        batch_ids = ids[start:end]
-        batch_meta = metadatas[start:end]
+    collection = client.create_collection(name=COLLECTION_NAME)
+    print(f"Created new collection: '{COLLECTION_NAME}'")
 
-        print(f"Encoding batch {start}..{end-1} (size {len(batch_texts)})...")
-        embeddings = model.encode(batch_texts, show_progress_bar=False, convert_to_numpy=True)
+    for i in range(0, len(texts), BATCH_SIZE):
+        batch_end = min(i + BATCH_SIZE, len(texts))
+        batch_texts = texts[i:batch_end]
+        batch_ids = ids[i:batch_end]
+        batch_meta = metadatas[i:batch_end]
 
-        # convert to python lists
+        print(f"Encoding batch {i//BATCH_SIZE + 1}... (size: {len(batch_texts)})")
+
+        embeddings = model.encode(
+            batch_texts, show_progress_bar=True, convert_to_numpy=True
+        )
         emb_list = [emb.tolist() for emb in embeddings]
 
-        print(f"Upserting batch {start}..{end-1} into Chroma...")
-        if use_upsert:
-            # many chroma servers expect lists for embeddings, metadatas, documents
-            try:
-                coll.upsert(ids=batch_ids, embeddings=emb_list, metadatas=batch_meta, documents=batch_texts)
-            except Exception as e:
-                # fallback to add if upsert unsupported on this collection version
-                if use_add:
-                    coll.add(ids=batch_ids, embeddings=emb_list, metadatas=batch_meta, documents=batch_texts)
-                else:
-                    raise
-        else:
-            coll.add(ids=batch_ids, embeddings=emb_list, metadatas=batch_meta, documents=batch_texts)
+        print(f"Upserting batch {i//BATCH_SIZE + 1} into ChromaDB...")
+        collection.upsert(
+            ids=batch_ids,
+            embeddings=emb_list,
+            metadatas=batch_meta,
+            documents=batch_texts,
+        )
+        print(f"Batch {i//BATCH_SIZE + 1} done.")
+        time.sleep(0.05)
 
-        print(f"Batch {start}..{end-1} done.")
-        time.sleep(0.05)  # tiny sleep to avoid hammering server
-
-    # final size info (some clients / versions have count())
     try:
-        size = coll.count()
-        print("Done. Collection size:", size)
+        size = collection.count()
+        print(f"Done. Final collection size: {size}")
     except Exception:
-        print("Done. (collection size not available on this chroma client version)")
+        print("Done. Collection size not available.")
 
 def main():
-    # If you want to only create embeddings for a subset while testing, set a small limit here
-    compute_and_upsert_embeddings(limit=None)
+    """Main function to run the embedding process."""
+    compute_and_upsert_embeddings()
 
 if __name__ == "__main__":
     main()

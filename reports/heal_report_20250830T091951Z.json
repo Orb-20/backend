@@ -1,0 +1,71 @@
+{
+  "timestamp": "20250830T091951Z",
+  "db": {
+    "host": "localhost",
+    "port": 5432,
+    "db": "agro",
+    "user": "agro"
+  },
+  "summary": {
+    "tables_exist": {
+      "profiles": true,
+      "levels": true
+    },
+    "row_counts": {
+      "profiles": 2433,
+      "levels": 2577293
+    },
+    "fixes_applied": [
+      {
+        "action": "analyze",
+        "tables": [
+          "profiles",
+          "levels"
+        ]
+      },
+      {
+        "action": "flag_outliers",
+        "count": 30000
+      }
+    ]
+  },
+  "details": {
+    "orphan_levels_count": 0,
+    "orphan_levels_preview_count": 0,
+    "profiles_missing_latlon_count": 0,
+    "ranges": {
+      "latitude": {
+        "min": -67.83147430419922,
+        "max": 25.53076
+      },
+      "longitude": {
+        "min": 20.42919,
+        "max": 144.7646
+      },
+      "pressure": {
+        "min": -0.4000000059604645,
+        "max": 99999.0
+      },
+      "temperature": {
+        "min": -4.0960001945495605,
+        "max": 99999.0
+      },
+      "salinity": {
+        "min": 0.0,
+        "max": 99999.0
+      }
+    },
+    "outliers_count": 30000,
+    "outliers_csv": "C:\\Users\\ombho\\OneDrive\\Desktop\\project\\reports\\outliers_20250830T091951Z.csv",
+    "indexes": {
+      "levels_pkey1": "CREATE UNIQUE INDEX levels_pkey1 ON public.levels USING btree (level_id)",
+      "profiles_pkey1": "CREATE UNIQUE INDEX profiles_pkey1 ON public.profiles USING btree (profile_id)"
+    },
+    "explain_geo": {
+      "error": "0"
+    },
+    "explain_time": {
+      "error": "0"
+    }
+  }
+}
