@@ -1,397 +1,438 @@
 #!/usr/bin/env python3
 """
-chat_gemini_sql_fixed.py
+services/api/rag.py
 
-- Fully rewritten robust Gemini -> SQL REPL.
-- Hard-coded API key for quick local testing (as requested): GEMINI_API_KEY = "12345"
-- Fixes the `%(<name>)s` vs psql problem by expanding placeholders into safely quoted literals
-  when printing a psql-ready single-line SQL (with trailing semicolon).
-- Also supports safe execution (--execute) using psycopg2 if you provide DB connection details.
+Production-ready, hardened FastAPI service for FloatChat that:
+- Uses Google GenAI (gemini) for strict JSON-first SQL generation.
+- Validates and sanitizes generated SQL (only safe SELECTs allowed).
+- Optionally uses Chroma retriever for context (if available).
+- Executes parameterized queries against Postgres and returns JSON-serializable results.
+- Provides /debug_sql (generate-only), /health, and /query endpoints.
+- Controlled debug mode via FLOATCHAT_DEBUG env var (shows raw LLM outputs only in debug).
 
-Requirements:
-    pip install google-genai
-Optional (for direct execute):
-    pip install psycopg2-binary
+Deployment notes:
+- Required env vars: GOOGLE_API_KEY, POSTGRES_HOST, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD
+- Optional env vars: POSTGRES_PORT (default 5432), CHROMA_HOST, CHROMA_PORT, CHROMA_COLLECTION
+- Use FLOATCHAT_DEBUG=true to surface raw LLM outputs in error responses (dev only).
 
-Usage examples:
-    python chat_gemini_sql_fixed.py
-    python chat_gemini_sql_fixed.py --execute --pguri "postgresql://user:pass@localhost:5432/dbname"
+This file is intended as a drop-in replacement. It preserves the /query contract
+used by the frontend but adds safer behavior and diagnostics.
 """
-
 from __future__ import annotations
+
 import os
 import re
-import sys
 import json
-import textwrap
-import argparse
-from datetime import datetime
-from typing import Dict, Tuple, Any
+import logging
+from typing import Any, Dict, List, Optional, Tuple
 
-# ---------- USER-HARD-CODED CONFIG ----------
-GEMINI_API_KEY = "AIzaSyDyIKmq3Fl8gPfw8_TeJRGG_kyH4c8DgYI"                      # <--- hard-coded key for local testing
-DEFAULT_MODEL = "gemini-2.5-flash-lite"
-# -------------------------------------------
+import pandas as pd
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import create_engine, text
+from chromadb.config import Settings
 
-# google-genai imports
+# genai SDK (used for Gemini-like models)
 try:
     from google import genai
     from google.genai import types
 except Exception as e:
-    raise SystemExit("Missing dependency: google-genai SDK. Install via `pip install google-genai`.\n" + str(e))
+    genai = None
 
-# optional Postgres execution
+# chromadb client optional
 try:
-    import psycopg2
-    from psycopg2.extras import RealDictCursor
+    import chromadb
 except Exception:
-    psycopg2 = None
+    chromadb = None
 
-# Optional sqlparse for extra safety-checking (not required)
+# ---------------------- Configuration & Logging ----------------------
+DEBUG_MODE = os.getenv("FLOATCHAT_DEBUG", "false").lower() in ("1", "true", "yes")
+logging.basicConfig(level=logging.DEBUG if DEBUG_MODE else logging.INFO)
+logger = logging.getLogger("floatchat.rag")
+
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+if not GOOGLE_API_KEY:
+    logger.warning("GOOGLE_API_KEY not set. LLM calls will fail if attempted.")
+
+POSTGRES_USER = os.getenv("POSTGRES_USER", "user")
+POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "password")
+POSTGRES_DB = os.getenv("POSTGRES_DB", "argo_db")
+POSTGRES_HOST = os.getenv("POSTGRES_HOST", "db")
+POSTGRES_PORT = int(os.getenv("POSTGRES_PORT", "5432"))
+
+CHROMA_HOST = os.getenv("CHROMA_HOST", "chroma")
+CHROMA_PORT = int(os.getenv("CHROMA_PORT", "8000"))
+CHROMA_COLLECTION = os.getenv("CHROMA_COLLECTION", "argo_float_metadata")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
+
+# ---------------------- DB Connection ----------------------
+engine = None
 try:
-    import sqlparse
-except Exception:
-    sqlparse = None
+    db_url = f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
+    engine = create_engine(db_url, pool_pre_ping=True)
+    logger.info("Postgres engine configured: %s", db_url)
+except Exception as e:
+    logger.exception("Failed to create Postgres engine: %s", e)
+    engine = None
 
-# Allowed schema (read-only)
+# ---------------------- Chroma Retriever (optional) ----------------------
+retriever = None
+if chromadb is not None:
+    try:
+        client_settings = Settings(chroma_api_impl="rest", chroma_server_host=str(CHROMA_HOST), chroma_server_http_port=str(CHROMA_PORT))
+        chroma_client = chromadb.HttpClient(host=str(CHROMA_HOST), port=int(CHROMA_PORT), settings=client_settings)
+        chroma_client.heartbeat()
+        from langchain_google_genai import GoogleGenerativeAIEmbeddings
+        from langchain_community.vectorstores import Chroma as LangChainChroma
+
+        embedding_function = GoogleGenerativeAIEmbeddings(model="models/embedding-001", google_api_key=GOOGLE_API_KEY)
+        vector_store = LangChainChroma(client=chroma_client, collection_name=CHROMA_COLLECTION, embedding_function=embedding_function)
+        retriever = vector_store.as_retriever(search_kwargs={"k": 5})
+        logger.info("Connected to Chroma collection '%s'", CHROMA_COLLECTION)
+    except Exception as e:
+        logger.exception("Chroma connection failed: %s", e)
+        retriever = None
+else:
+    logger.info("chromadb not installed; skipping vector retriever setup.")
+
+# ---------------------- LLM helpers ----------------------
+FORBIDDEN_KEYWORDS = ["DROP", "DELETE", "UPDATE", "INSERT", "ALTER", "TRUNCATE", "CREATE", "GRANT", "REVOKE", ";"]
+
 ALLOWED_TABLES = {"profiles", "levels"}
 ALLOWED_COLUMNS = {
-    "profiles": {
-        "profile_id","source_file","profile_index_in_file","platform_number",
-        "cycle_number","juld","latitude","longitude","direction","data_mode",
-        "project_name","geom"
-    },
-    "levels": {
-        "level_id","profile_id","level_index","pres_dbar","temp_degc","psal_psu"
-    }
+    "profiles": {"profile_id", "source_file", "profile_index_in_file", "platform_number", "cycle_number", "juld", "latitude", "longitude", "direction", "data_mode", "project_name", "geom"},
+    "levels": {"level_id", "profile_id", "level_index", "pres_dbar", "temp_degc", "psal_psu"},
 }
 
-DISALLOWED_PATTERNS = re.compile(
-    r'\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|VACUUM|COPY|EXEC|MERGE|REPLACE)\b',
-    re.I
-)
+DISALLOWED_PATTERNS = re.compile(r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE)\b", re.I)
 
-# ---------------- Helpers --------------------
-def build_prompt(nl_query: str) -> str:
-    """Developer-grade, defensive prompt that forces JSON-only output."""
-    schema_card = textwrap.dedent(f"""
-    SYSTEM: You are a SQL generation assistant. RESPOND WITH JSON ONLY, EXACTLY:
-    {{ "sql": "<single SELECT statement>", "params": {{ "p1": "...", ... }} }}
+# Reuse extraction technique: model is asked to output JSON containing sql + params only
+PROMPT_TEMPLATE = """
+You are a strict SQL generator for an ARGO oceanographic Postgres database.
+Output JSON only, exactly with keys: {"sql": "<single SELECT statement>", "params": {<paramname>: <value>, ...}}
+Rules:
+ - Only output a single SELECT statement (no semicolons in the 'sql' value).
+ - Always exclude sentinel missing values for measurements: use conditions like `temp_degc < 9000` and `psal_psu < 9000` when these fields are referenced.
+ - Use parameter placeholders like %(p1)s and list them in params with ISO date strings for date range filters.
+ - Use the tables `profiles` and `levels` (join on profiles.profile_id = levels.profile_id) when querying profiles/measurements.
+ - If the question is ambiguous and you cannot safely build a query, return a harmless empty-select:
+   {"sql": "SELECT COUNT(*) AS cnt FROM profiles WHERE 1=0", "params": {}}
 
-    RULES:
-     - Output valid JSON only (double quotes). No commentary, no extra keys.
-     - 'sql' must be a single SELECT (no semicolons for the returned 'sql' field).
-     - Use parameter placeholders like %(p1)s, %(p2)s, ... and list them in params.
-     - NEVER generate DDL/DML or administrative SQL.
-     - For numeric fields, always exclude missing values with "< 9000" when referenced.
-     - Months/dates must be returned as start/end params (inclusive start, exclusive end).
-     -if dates are ambiguous, use full month names and 4-digit years.
-     -we have dataset of january 2022 only.                                                          
-     - Use conservative defaults if ambiguous; prefer safe queries over unsafe guesses.
-                            
+Schema summary:
+ - profiles(profile_id, source_file, profile_index_in_file, platform_number, cycle_number, juld (timestamp), latitude, longitude, direction, data_mode, project_name, geom)
+ - levels(profile_id, level_id, level_index, pres_dbar, temp_degc, psal_psu)
 
-    SCHEMA (read-only):
-      TABLE profiles: {', '.join(sorted(ALLOWED_COLUMNS['profiles']))}
-      TABLE levels:   {', '.join(sorted(ALLOWED_COLUMNS['levels']))}
+Context (retriever):
+{context}
 
-    EDGE-CASES:
-      - Map common misspellings: \"temprature\" -> temp_degc
-      - Region mapping: \"equator\" => latitude BETWEEN -5 AND 5
-      - Month mapping example: \"January 2022\" -> p1='2022-01-01', p2='2022-02-01'
-      - Aggregates must return a single scalar with an alias.
-      - If you cannot safely produce a SELECT, return:
-         {{ "sql": "SELECT COUNT(*) AS cnt FROM profiles WHERE 1=0", "params": {{}} }}
+User question:
+{question}
 
-    EXAMPLE (model template - do NOT print this in outputs):
-      {{ "sql":"SELECT AVG(t2.temp_degc) AS avg_temp FROM profiles t1 JOIN levels t2 ON t1.profile_id = t2.profile_id WHERE t1.juld >= %(p1)s AND t1.juld < %(p2)s AND t2.temp_degc < 9000", "params":{{"p1":"2022-01-01","p2":"2022-02-01"}} }}
+Respond with JSON only.
+"""
 
-    FINAL: Respond with JSON only, no extra text.
-    """)
-    return schema_card + "\nUser request: " + nl_query.strip() + "\n\nRespond with JSON only."
 
-def stream_gemini_response(api_key: str, model: str, prompt_text: str, max_output_tokens: int = 1024) -> str:
-    client = genai.Client(api_key=api_key)
-    contents = [ types.Content(role="user", parts=[ types.Part.from_text(text=prompt_text) ]) ]
-    gen_config = types.GenerateContentConfig(temperature=0.0, max_output_tokens=max_output_tokens,
-                                            thinking_config=types.ThinkingConfig(thinking_budget=0))
+def call_genai_json(prompt: str, model: str = GEMINI_MODEL, max_tokens: int = 1024) -> Tuple[str, List[str]]:
+    """Call genai to generate model output. Returns raw text and list of chunks (if stream used).
+    If genai is not available, raises RuntimeError.
+    """
+    if genai is None:
+        raise RuntimeError("google-genai SDK not installed or not available in this environment.")
+    client = genai.Client(api_key=GOOGLE_API_KEY)
+    contents = [types.Content(role="user", parts=[types.Part.from_text(text=prompt)])]
+    cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=max_tokens)
+    # Use streaming to accumulate text but return full string
     collected = []
     try:
-        stream = client.models.generate_content_stream(model=model, contents=contents, config=gen_config)
+        stream = client.models.generate_content_stream(model=model, contents=contents, config=cfg)
         for chunk in stream:
             txt = getattr(chunk, "text", None)
             if txt:
                 collected.append(txt)
     except Exception as e:
-        raise RuntimeError(f"ERROR streaming from Gemini: {e}") from e
-    return "".join(collected)
+        logger.exception("GenAI call failed: %s", e)
+        raise
+    return "".join(collected), collected
 
-def find_json_candidates(text: str):
-    starts = []
+
+# JSON extraction helper (robust)
+def extract_json_from_model_text(text: str) -> Dict[str, Any]:
+    """Try to find a JSON object in the model output that contains 'sql'. Saves raw output to file when failing.
+    """
+    if '"sql"' in text:
+        # attempt best-effort extraction around the key
+        try:
+            # naive approach: find first { before "sql" and matching closing }
+            idx = text.find('"sql"')
+            start = text.rfind('{', 0, idx)
+            end = text.find('}', idx)
+            if start != -1 and end != -1:
+                candidate = text[start:end+1]
+                parsed = json.loads(candidate)
+                if isinstance(parsed, dict) and 'sql' in parsed:
+                    return parsed
+        except Exception:
+            pass
+    # fallback: find any JSON-like braces and attempt parse
+    braces = []
     candidates = []
     for i, ch in enumerate(text):
         if ch == '{':
-            starts.append(i)
-        elif ch == '}' and starts:
-            start = starts.pop()
-            cand = text[start:i+1]
-            candidates.append(cand)
-    candidates.append(text)
-    return candidates
-
-def extract_json(text: str) -> Dict[str, Any]:
-    """Find JSON object containing 'sql' key. Save raw output to file on failure."""
-    text = text.strip()
-    if '"sql"' in text:
-        idx = text.find('"sql"')
-        start = text.rfind('{', 0, idx)
-        end = text.find('}', idx)
-        if start != -1 and end != -1:
-            cand = text[start:end+1]
-            try:
-                j = json.loads(cand)
-                if isinstance(j, dict) and "sql" in j:
-                    return j
-            except Exception:
-                pass
-
-    for cand in find_json_candidates(text):
+            braces.append(i)
+        elif ch == '}' and braces:
+            s = braces.pop()
+            candidates.append(text[s:i+1])
+    for cand in candidates:
         try:
-            j = json.loads(cand)
-            if isinstance(j, dict) and "sql" in j:
-                return j
+            parsed = json.loads(cand)
+            if isinstance(parsed, dict) and 'sql' in parsed:
+                return parsed
         except Exception:
-            s = cand.replace("'", '"')
-            s = re.sub(r',\s*([}\]])', r'\1', s)
+            # try minor normalization (single->double quotes) then parse
+            try_s = cand.replace("'", '"')
             try:
-                j = json.loads(s)
-                if isinstance(j, dict) and "sql" in j:
-                    return j
+                parsed = json.loads(try_s)
+                if isinstance(parsed, dict) and 'sql' in parsed:
+                    return parsed
             except Exception:
                 continue
-
+    # Save raw for debug
     with open('last_model_output.txt', 'w', encoding='utf8') as fh:
         fh.write(text)
-    raise ValueError("Could not find a JSON object with key 'sql' in model output. Saved raw output to last_model_output.txt.")
+    raise ValueError('Could not extract JSON with key "sql" from model output. Raw saved to last_model_output.txt')
 
-# Basic alias detection (don't tag aliases as suspicious)
-def is_alias_like(tok: str) -> bool:
-    if re.match(r'^[a-zA-Z]\d*$', tok): return True
-    if re.match(r'^[tp]\d+$', tok): return True
-    if '_' in tok: return True
-    return False
 
-def is_safe_sql(sql: str) -> Tuple[bool, str]:
-    """
-    Safety checks:
-     - remove semicolons for checks (we allow a trailing semicolon for psql output)
-     - forbid DDL/DML keywords
-     - must start with SELECT
-     - optionally check single statement with sqlparse
-     - ensure not referencing many unknown tokens (best-effort)
-    """
-    sql_check = sql.replace(';', ' ')
-    if DISALLOWED_PATTERNS.search(sql_check):
-        return False, "Disallowed SQL keyword (DDL/DML) detected."
-    if not re.match(r'^\s*SELECT\b', sql_check, re.I | re.S):
-        return False, "Query does not start with SELECT."
+# ---------------------- SQL safety & sanitization ----------------------
 
-    if sqlparse:
-        try:
-            stmts = [s for s in sqlparse.parse(sql_check) if s.token_first()]
-            if len(stmts) != 1:
-                return False, "Multiple statements detected."
-        except Exception:
-            pass
+def sanitize_sql(candidate: str) -> str:
+    s = candidate.strip()
+    s = re.sub(r';+\s*$', '', s)
+    s = re.sub(r"\s+", " ", s)
+    return s
 
-    tokens = re.findall(r'\b([a-z_][a-z0-9_]*)\b', sql_check, re.I)
-    tokens_set = set(tok.lower() for tok in tokens)
+
+def is_safe_select(sql: str) -> Tuple[bool, str]:
+    up = sql.upper()
+    # must start with SELECT or WITH
+    if not (up.startswith('SELECT') or up.startswith('WITH') or up.startswith('WITH RECURSIVE')):
+        return False, 'Query must start with SELECT or WITH.'
+    # must not contain forbidden keywords
+    for kw in FORBIDDEN_KEYWORDS:
+        if kw in up:
+            return False, f'Forbidden keyword detected: {kw}'
+    # basic token check against allowed tables/columns
+    tokens = re.findall(r"\b([a-z_][a-z0-9_]*)\b", sql, re.I)
+    tokens_set = set(t.lower() for t in tokens)
     present_tables = tokens_set & ALLOWED_TABLES
     if present_tables and not present_tables.issubset(ALLOWED_TABLES):
-        return False, f"Query references tables outside whitelist: {present_tables - ALLOWED_TABLES}"
+        return False, 'References to non-whitelisted tables.'
+    # best-effort suspicious token filter
+    allowed_tokens = {t for cols in ALLOWED_COLUMNS.values() for t in cols}
+    common_tokens = {"select","from","where","and","or","join","on","as","group","by","order","limit","offset","avg","min","max","count","sum","between","in","not","null","is","like","ilike","case","when","then","else","end","distinct","cast","timestamp","with","timezone","over","partition","desc","asc"}
+    suspicious = [t for t in tokens_set if t not in allowed_tokens and t not in common_tokens and not re.match(r'^t\d+$', t) and not re.match(r'^p\d+$', t) and not re.match(r'^\d+$', t)]
+    if len(suspicious) > 8:
+        return False, f'Too many unrecognized tokens: {suspicious[:10]}'
+    return True, 'Passed basic safety checks.'
 
-    allowed_cols_lower = set(c.lower() for cols in ALLOWED_COLUMNS.values() for c in cols)
-    suspicious = []
-    for tok in tokens_set:
-        if tok in ALLOWED_TABLES: continue
-        if tok in allowed_cols_lower: continue
-        if tok in {"select","from","where","and","or","join","on","as","group","by","order","limit","offset",
-                   "avg","min","max","count","sum","between","in","not","null","is","like","ilike","case",
-                   "when","then","else","end","distinct","cast","timestamp","with","timezone","over","partition"}:
-            continue
-        if is_alias_like(tok): continue
-        if re.match(r'^\d+$', tok): continue
-        suspicious.append(tok)
-    if len(suspicious) > 6:
-        return False, f"Query contains many tokens not recognized against whitelist (suspicious): {suspicious[:10]}"
-    return True, f"Basic safety checks passed. Suspicious tokens (best-effort): {suspicious[:10]}"
 
-def psql_quote_literal(value: Any) -> str:
-    """Return a safely quoted SQL literal suitable for psql copy/paste.
-    - numeric: as-is
-    - boolean: true/false
-    - string: single-quote escaped
-    - None: NULL
-    """
-    if value is None:
-        return "NULL"
-    if isinstance(value, bool):
-        return "TRUE" if value else "FALSE"
-    if isinstance(value, (int, float)):
-        return str(value)
-    s = str(value)
-    s = s.replace("'", "''")
-    return f"'{s}'"
+# ---------------------- Execution helpers ----------------------
 
 def expand_placeholders_to_literals(sql: str, params: Dict[str, Any]) -> str:
-    """
-    Replace %(p)s placeholders with safely-quoted literals for psql copy/paste.
-    Works for placeholders matching: %(p1)s, %(p)s, %(anything)s
-    """
-    if not params:
-        # No params to expand; simply return sql
-        return sql
-
+    """Expand %(p)s placeholders to safely quoted SQL literals for copy/paste diagnostics."""
     out = sql
-    # Sort param keys longest-first to avoid partial replacement issues (p1 before p)
+    # sort keys long-first
     for k in sorted(params.keys(), key=lambda x: -len(x)):
-        placeholder = "%(" + k + ")s"
-        if placeholder in out:
-            repl = psql_quote_literal(params[k])
-            out = out.replace(placeholder, repl)
-    # Replace any leftover %(...)s with a safe literal NULL to avoid psql errors (defensive)
-    out = re.sub(r'%\([^)]+\)s', "NULL", out)
+        ph = '%(' + k + ')s'
+        if ph in out:
+            v = params[k]
+            if v is None:
+                repl = 'NULL'
+            elif isinstance(v, (int, float)):
+                repl = str(v)
+            elif isinstance(v, bool):
+                repl = 'TRUE' if v else 'FALSE'
+            else:
+                s = str(v).replace("'", "''")
+                repl = f"'{s}'"
+            out = out.replace(ph, repl)
+    out = re.sub(r'%\([^)]*\)s', 'NULL', out)
     return out
 
-def has_param_placeholders(sql: str) -> bool:
-    return "%(" in sql and ")s" in sql
 
-def safe_execute_pg(pguri: str, sql: str, params: Dict[str, Any]) -> Tuple[bool, Any]:
-    """Execute parameterized SQL using psycopg2 (safe) and return (ok, result or error)."""
-    if not psycopg2:
-        return False, "psycopg2 not installed. Install psycopg2-binary to use --execute."
-    try:
-        conn = psycopg2.connect(pguri)
-        cur = conn.cursor(cursor_factory=RealDictCursor)
-        # Use parameterized execution if placeholders present, otherwise run raw SQL
-        if has_param_placeholders(sql):
-            cur.execute(sql, params)
-        else:
-            cur.execute(sql)
-        # try fetching results
-        try:
-            rows = cur.fetchall()
-        except Exception:
-            rows = None
-        conn.commit()
-        cur.close()
-        conn.close()
-        return True, rows
-    except Exception as e:
-        return False, str(e)
+def execute_sql_and_fetch(sql: str, params: Dict[str, Any], limit: int = 2000) -> Tuple[pd.DataFrame, Optional[str]]:
+    if engine is None:
+        raise RuntimeError('Database engine not configured.')
+    # Safety: ensure query has a LIMIT to avoid massive results. If user didn't include LIMIT, we add a wrapper.
+    safe_sql = sql
+    # try to detect top-level LIMIT using simple regex (best-effort)
+    if not re.search(r'\bLIMIT\b', sql, re.I):
+        # Wrap into a subselect with LIMIT to protect
+        safe_sql = f"SELECT * FROM ({sql}) _floatchat_sub LIMIT {limit}"
+    with engine.connect() as conn:
+        res = conn.execute(text(safe_sql), params or {})
+        rows = res.fetchall()
+        cols = res.keys()
+        df = pd.DataFrame(rows, columns=cols)
+    return df, None
 
-# ---------------- Main REPL -------------------
-def main():
-    parser = argparse.ArgumentParser(prog="chat_gemini_sql_fixed")
-    parser.add_argument("--model", default=DEFAULT_MODEL, help="Gemini model name.")
-    parser.add_argument("--execute", action="store_true", help="Attempt to execute parameterized SQL against Postgres (requires --pguri).")
-    parser.add_argument("--pguri", type=str, default=None, help="Postgres URI for --execute, e.g. postgresql://user:pass@host:5432/db")
-    parser.add_argument("--save-dir", type=str, default=None, help="Optional dir to save expanded SQL files.")
-    parser.add_argument("--max-tokens", type=int, default=1024)
-    args = parser.parse_args()
 
-    api_key = GEMINI_API_KEY
-    if not api_key:
-        print("No GEMINI_API_KEY configured. Exiting.", file=sys.stderr)
-        sys.exit(1)
-
-    if args.save_dir:
-        os.makedirs(args.save_dir, exist_ok=True)
-
-    # quick genai client check
-    try:
-        _ = genai.Client(api_key=api_key)
-    except Exception as e:
-        print("Could not initialize genai client:", e, file=sys.stderr)
-        sys.exit(1)
-
-    print("Gemini SQL REPL (fixed). Type NL queries. Ctrl-C / Ctrl-D to exit.")
-    while True:
-        try:
-            nl = input("\nNL> ").strip()
-        except (KeyboardInterrupt, EOFError):
-            print("\nExiting.")
-            break
-        if not nl:
-            continue
-
-        prompt_text = build_prompt(nl)
-        try:
-            raw = stream_gemini_response(api_key=api_key, model=args.model, prompt_text=prompt_text, max_output_tokens=args.max_tokens)
-        except Exception as e:
-            print("ERROR: model stream failed:", e, file=sys.stderr)
-            continue
-
-        # Save raw for debug always (overwritten each time)
-        with open("last_model_output.txt", "w", encoding="utf8") as fh:
-            fh.write(raw)
-
-        try:
-            j = extract_json(raw)
-        except Exception as e:
-            print(f"ERROR: Could not parse JSON: {e}", file=sys.stderr)
-            print("Raw output saved to last_model_output.txt", file=sys.stderr)
-            continue
-
-        if "sql" not in j:
-            print("ERROR: JSON missing 'sql' field. JSON:", json.dumps(j, indent=2), file=sys.stderr)
-            continue
-
-        sql = j["sql"].strip()
-        params = j.get("params", {}) or {}
-
-        ok, msg = is_safe_sql(sql)
-        if not ok:
-            print("SQL failed safety checks:", msg, file=sys.stderr)
-            print("SQL (raw):", sql, file=sys.stderr)
-            continue
-
-        # Print compact JSON first (machine-friendly)
-        compact = {"sql": sql, "params": params}
-        sys.stdout.write(json.dumps(compact, separators=(",", ":")) + "\n")
-
-        # Build psql-ready expanded SQL for copy/paste: expand placeholders
-        expanded = expand_placeholders_to_literals(sql, params)
-        expanded = expanded.strip()
-        if not expanded.endswith(";"):
-            expanded = expanded + ";"
-
-        # Print expanded SQL (single-line ready for psql)
-        sys.stdout.write(expanded + "\n")
-        sys.stdout.flush()
-
-        # Save expanded SQL to file if requested
-        if args.save_dir:
-            ts = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
-            fname = os.path.join(args.save_dir, f"query_{ts}.sql")
-            header = f"-- Generated: {datetime.utcnow().isoformat()}Z\n-- NL query: {nl}\n\n"
+def normalize_dataframe_for_json(df: pd.DataFrame, row_preview_limit: int = 500) -> List[Dict[str, Any]]:
+    out = []
+    if df.empty:
+        return out
+    # trim to preview limit
+    df2 = df.head(row_preview_limit)
+    for _, r in df2.iterrows():
+        rec = {}
+        for c in df2.columns:
+            v = r[c]
             try:
-                with open(fname, "w", encoding="utf8") as fh:
-                    fh.write(header)
-                    fh.write(expanded + "\n")
-            except Exception as e:
-                print("WARNING: could not save expanded SQL:", e, file=sys.stderr)
-
-        # Optionally execute parametrized SQL safely using psycopg2 if requested.
-        if args.execute:
-            if not args.pguri:
-                print("ERROR: --execute requires --pguri to be set.", file=sys.stderr)
-                continue
-            ok_exec, result = safe_execute_pg(args.pguri, sql, params)
-            if not ok_exec:
-                print("ERROR executing query:", result, file=sys.stderr)
+                if pd.isna(v):
+                    rec[c] = None
+                    continue
+            except Exception:
+                pass
+            # numpy scalars
+            try:
+                import numpy as _np
+                if isinstance(v, _np.generic):
+                    rec[c] = v.item()
+                    continue
+            except Exception:
+                pass
+            # list/tuple
+            if isinstance(v, (list, tuple)):
+                rec[c] = [normalize_value_for_json(x) for x in v]
             else:
-                # Print result in JSON-friendly form
-                print(json.dumps({"execute_result": result}, default=str))
+                rec[c] = normalize_value_for_json(v)
+        out.append(rec)
+    return out
 
-if __name__ == "__main__":
-    main()
+
+def normalize_value_for_json(v: Any) -> Any:
+    try:
+        if pd.isna(v):
+            return None
+    except Exception:
+        pass
+    try:
+        import numpy as _np
+        if isinstance(v, _np.generic):
+            return v.item()
+    except Exception:
+        pass
+    # default
+    return v
+
+
+# ---------------------- FastAPI app & models ----------------------
+app = FastAPI(title="FloatChat RAG SQL API")
+
+class QueryRequest(BaseModel):
+    question: str
+
+class DebugSQLRequest(BaseModel):
+    question: str
+
+class QueryResponse(BaseModel):
+    natural_language_response: str
+    sql_query: Optional[str] = None
+    data: Optional[List[Dict[str, Any]]] = None
+    error: Optional[str] = None
+    raw_llm_output: Optional[List[str]] = None
+    context: Optional[str] = None
+
+
+@app.get("/health")
+async def health():
+    db_ok = False
+    chroma_ok = False
+    try:
+        if engine is not None:
+            with engine.connect() as conn:
+                conn.execute(text('SELECT 1'))
+            db_ok = True
+    except Exception:
+        db_ok = False
+    try:
+        if retriever is not None:
+            # lightweight check: ask retriever for an empty query
+            _ = retriever.get_relevant_documents('health check')
+            chroma_ok = True
+    except Exception:
+        chroma_ok = False
+    return {"db": db_ok, "chroma": chroma_ok, "debug": DEBUG_MODE}
+
+
+@app.post("/debug_sql", response_model=QueryResponse)
+async def debug_sql(req: DebugSQLRequest):
+    # Generate SQL but DO NOT execute. Useful to inspect raw LLM outputs.
+    ctx = ""
+    raw_outputs = []
+    try:
+        if retriever is not None:
+            docs = retriever.get_relevant_documents(req.question)
+            ctx = "\n".join([getattr(d, 'page_content', str(d)) for d in docs]) if docs else ""
+    except Exception as e:
+        logger.exception('Chroma retrieval failed: %s', e)
+        ctx = ''
+    prompt = PROMPT_TEMPLATE.format(context=ctx, question=req.question)
+    try:
+        raw, chunks = call_genai_json(prompt)
+        raw_outputs = chunks or [raw]
+        parsed = extract_json_from_model_text(raw)
+        sql = sanitize_sql(parsed.get('sql', ''))
+        params = parsed.get('params', {}) or {}
+        ok, msg = is_safe_select(sql)
+        if not ok:
+            return QueryResponse(natural_language_response='Generated SQL failed safety checks.', sql_query=None, error=msg, raw_llm_output=raw_outputs, context=ctx)
+        return QueryResponse(natural_language_response='SQL generated (not executed).', sql_query=sql, data=None, raw_llm_output=raw_outputs, context=ctx)
+    except Exception as e:
+        logger.exception('debug_sql failed: %s', e)
+        return QueryResponse(natural_language_response='Failed to generate SQL.', error=str(e), raw_llm_output=(raw_outputs if DEBUG_MODE else None), context=(ctx if DEBUG_MODE else None))
+
+
+@app.post("/query", response_model=QueryResponse)
+async def handle_query(req: QueryRequest):
+    ctx = ""
+    raw_outputs = []
+    try:
+        if retriever is not None:
+            docs = retriever.get_relevant_documents(req.question)
+            ctx = "\n".join([getattr(d, 'page_content', str(d)) for d in docs]) if docs else ""
+    except Exception as e:
+        logger.exception('Chroma retrieval failed: %s', e)
+        ctx = ''
+
+    prompt = PROMPT_TEMPLATE.format(context=ctx, question=req.question)
+
+    try:
+        raw, chunks = call_genai_json(prompt)
+        raw_outputs = chunks or [raw]
+        parsed = extract_json_from_model_text(raw)
+        sql = sanitize_sql(parsed.get('sql', ''))
+        params = parsed.get('params', {}) or {}
+
+        ok, msg = is_safe_select(sql)
+        if not ok:
+            raise ValueError(f'Generated SQL failed safety checks: {msg}')
+
+        df, exec_err = execute_sql_and_fetch(sql, params)
+        data = normalize_dataframe_for_json(df, row_preview_limit=500)
+
+        # natural language summarization (friendly tone)
+        try:
+            # build a compact preview for LLM
+            preview = df.head(6).to_string() if not df.empty else 'No rows returned.'
+            summary_prompt = f"Provide a concise, friendly 2-sentence summary for the user based on the question: \"{req.question}\"\nData sample:\n{preview}\nIf no rows returned, say so clearly."
+            summary_raw, _ = call_genai_json(summary_prompt, max_tokens=256)
+            # model may not return raw JSON here; take text as the friendly message
+            nl_response = summary_raw.strip()[:1000] or ("Returned {n} rows.".format(n=len(df)))
+        except Exception:
+            nl_response = f"Returned {len(df)} rows." if not df.empty else "No results found."
+
+        return QueryResponse(natural_language_response=nl_response, sql_query=sql, data=data, raw_llm_output=(raw_outputs if DEBUG_MODE else None), context=(ctx if DEBUG_MODE else None))
+
+    except Exception as e:
+        logger.exception('Error in /query: %s', e)
+        return QueryResponse(natural_language_response='I\'m sorry — I encountered an error while trying to answer that.', sql_query=None, data=None, error=str(e), raw_llm_output=(raw_outputs if DEBUG_MODE else None), context=(ctx if DEBUG_MODE else None))

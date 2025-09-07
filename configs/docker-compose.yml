@@ -1,12 +1,15 @@
-# configs/docker-compose.yml
 services:
   db:
-    image: postgres:13
+    image: postgis/postgis:13-3.1
     container_name: postgres_db
+    restart: always
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-argo_db}
-      POSTGRES_USER: ${POSTGRES_USER:-user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+#      POSTGRES_DB: ${POSTGRES_DB:-argo_db}
+ #     POSTGRES_USER: ${POSTGRES_USER:-user}
+  #    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+        POSTGRES_DB: agro
+        POSTGRES_USER: agro
+        POSTGRES_PASSWORD: agro
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ../db/schema.sql:/docker-entrypoint-initdb.d/init.sql
@@ -18,6 +21,7 @@ services:
   chroma:
     image: chromadb/chroma:latest
     container_name: chroma_db
+    restart: always
     ports:
       - "8000:8000"
     volumes:
@@ -33,17 +37,24 @@ services:
     depends_on:
       - db
       - chroma
+    restart: always
     ports:
       - "8001:8000"
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
-      POSTGRES_DB: ${POSTGRES_DB:-argo_db}
-      # <-- Replace the value below with your actual API key (keep quotes if it contains special chars)
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: agro
+      POSTGRES_USER: agro
+      POSTGRES_PASSWORD: agro
+      CHROMA_HOST: chroma
+      CHROMA_PORT: 8000
       GOOGLE_API_KEY: "AIzaSyA_1TrlxPdpHwPoHTCXz9QECrtN8w1lJuk"
     networks:
-      - floatchat-net
+      floatchat-net:
+        aliases:
+          - api
     command: ["uvicorn", "services.api.rag:app", "--host", "0.0.0.0", "--port", "8000"]
+
 
   frontend:
     build:
@@ -52,6 +63,7 @@ services:
     container_name: floatchat_frontend
     depends_on:
       - api
+    restart: always
     ports:
       - "8501:8501"
     networks:
