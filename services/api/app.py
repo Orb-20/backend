@@ -266,45 +266,52 @@ async def query(req: QueryRequest):
     except Exception as e:
         return QueryResponse(natural_language_response=f"There was an error executing the query: {e}", sql_query=filtered_sql, error=str(e), diagnostics=diagnostics, provenance=provenance)
 
-    # 7) Post-processing: stats + plots
+# 7) Post-processing: stats + plots (IMPROVED LOGIC)
+    plots: List[Dict[str, Any]] = []
+    stats: Dict[str, Any] = {}
+    
+    # Step 7.1: Prioritize specific plot requests like "plot temp vs pressure"
     try:
-        stats, compute_plots = rag.compute_stats_and_plots(df)
-    except Exception as e:
-        rag.logger.exception("compute_stats_and_plots failed: %s", e)
-        stats, compute_plots = {}, []
-
-    try:
-        designer_plots = design_visuals(df, filtered_sql, question)
-    except Exception as e:
-        rag.logger.exception("design_visuals failed: %s", e)
-        designer_plots = []
-
-    # 🔥 ADD THIS BLOCK
-    try:
-        depth_plots = rag.build_plot_specs_from_question(
+        specific_plots = rag.build_plot_specs_from_question(
             question, df, filtered_sql=filtered_sql, engine_local=rag.engine
         )
+        if specific_plots:
+            plots.extend(specific_plots)
+            # If we found a specific plot, we can assume the stats from the original df are relevant
+            stats, _ = rag.compute_stats_and_plots(df)
+
     except Exception as e:
         rag.logger.exception("build_plot_specs_from_question failed: %s", e)
-        depth_plots = []
+        # Ensure stats is initialized even if plotting fails
+        stats, _ = rag.compute_stats_and_plots(df)
 
-    # merge plots
-    plots: List[Dict[str, Any]] = []
+
+    # Step 7.2: If no specific plots were made, fall back to general-purpose plots
+    if not plots:
+        try:
+            # Note: compute_stats_and_plots returns (stats, plots)
+            stats, compute_plots = rag.compute_stats_and_plots(df)
+            if compute_plots:
+                plots.extend(compute_plots)
+        except Exception as e:
+            rag.logger.exception("compute_stats_and_plots failed: %s", e)
+
+        try:
+            designer_plots = design_visuals(df, filtered_sql, question)
+            if designer_plots:
+                plots.extend(designer_plots)
+        except Exception as e:
+            rag.logger.exception("design_visuals failed: %s", e)
+
+    # Step 7.3: Deduplicate all generated plots to be safe
+    final_plots: List[Dict[str, Any]] = []
     seen = set()
-    for p in (compute_plots or []) + designer_plots + depth_plots:   # 👈 include depth_plots
+    for p in plots:
+        # Use a hashable representation of the plot dict for deduplication
         h = json.dumps(p, sort_keys=True, default=str)
         if h not in seen:
             seen.add(h)
-            plots.append(p)
-
-        try:
-            key = json.dumps(p, sort_keys=True)
-        except Exception:
-            key = str(p)
-        if key in seen:
-            continue
-        seen.add(key)
-        plots.append(p)
+            final_plots.append(p)
 
     # 8) Polished natural language summary
     try:
@@ -327,13 +334,12 @@ async def query(req: QueryRequest):
         sql_query=filtered_sql,
         data=df_to_json_rows(df),
         stats=stats,
-        plots=plots,
+        plots=final_plots, # Use the new, prioritized list of plots
         diagnostics=diagnostics,
         provenance=provenance,
         follow_ups=follow_options,
         conversation_id=conv_id
     )
-
 
 @app.post("/query/dry", response_model=QueryResponse)
 async def dry_run(req: QueryRequest):

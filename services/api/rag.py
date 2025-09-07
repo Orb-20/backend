@@ -322,68 +322,100 @@ def try_generate_sql_with_llm(context: str, question: str) -> str:
 
 
 def rule_based_translator(question: str, schema: Dict[str, List[str]]) -> Tuple[str, List[str]]:
+    """
+    A more robust rule-based translator that can handle multiple aggregate columns
+    and correctly assembles the final SQL query.
+    """
     q = question.lower()
     diagnostics: List[str] = []
 
+    # --- Step 1: Detect Aggregate Intent ---
     agg = None
     if any(k in q for k in ["max","maximum","highest","peak"]): agg='MAX'
-    if any(k in q for k in ["min","minimum","lowest"]): agg='MIN'
-    if any(k in q for k in ["avg","average","mean"]): agg='AVG'
-    if any(k in q for k in ["count","how many","number of"]): agg='COUNT'
+    elif any(k in q for k in ["min","minimum","lowest"]): agg='MIN'
+    elif any(k in q for k in ["avg","average","mean"]): agg='AVG'
+    elif any(k in q for k in ["count","how many","number of"]): agg='COUNT'
 
+    # --- Step 2: Identify All Requested Columns ---
     cols = []
+    # Use a dictionary to avoid duplicate canonical columns while preserving order
+    detected_cols = {}
     for token, canon in SYNONYMS.items():
         if re.search(rf"\b{re.escape(token)}\b", q):
-            cols.append(canon)
+            if canon not in detected_cols:
+                detected_cols[canon] = None
     for c in CANONICAL_COLUMNS:
         if re.search(rf"\b{re.escape(c)}\b", q):
-            cols.append(c)
-    cols = list(dict.fromkeys(cols))
+            if c not in detected_cols:
+                detected_cols[c] = None
+    
+    cols = list(detected_cols.keys())
+    
     if not cols:
         cols = ['profile_id', 'juld', 'latitude', 'longitude']
         diagnostics.append('No variable detected; defaulting to profile summary columns.')
 
+    # --- Step 3: Build the SELECT clause ---
     needs_levels = any(c in ['temp_degc','psal_psu','pres_dbar'] for c in cols)
-
+    
     select_parts = []
-    for c in cols:
-        if c in ['temp_degc','psal_psu','pres_dbar'] and needs_levels:
-            select_parts.append(f"levels.{c}")
-        else:
-            select_parts.append(f"profiles.{c}" if c in schema.get('profiles', []) else c)
-
     if agg:
-        target = next((s for s in select_parts if any(n in s for n in ['temp_degc','psal_psu','pres_dbar'])), select_parts[0])
-        select_clause = f"{agg}({target}) as result"
+        # If there's an aggregate, apply it to all detected measurement columns
+        for c in cols:
+            if c in ['temp_degc', 'psal_psu', 'pres_dbar']:
+                 select_parts.append(f"{agg}(levels.{c}) as {agg.lower()}_{c}")
+            elif agg == 'COUNT': # Handle general counts
+                 select_parts.append(f"COUNT(DISTINCT profiles.profile_id) as count_profiles")
+                 break # Avoid adding other columns to a COUNT query
+        if not select_parts: # Fallback if no specific column found for agg
+            select_parts.append(f"{agg}(*) as result")
+        diagnostics.append(f"Applying aggregate '{agg}' to columns: {', '.join(c for c in cols if c in ['temp_degc', 'psal_psu', 'pres_dbar'])}")
     else:
-        select_clause = ', '.join(select_parts)
+        # No aggregate, just select the columns
+        for c in cols:
+            table = CANONICAL_COLUMNS.get(c, "profiles")
+            select_parts.append(f"{table}.{c}")
 
+    select_clause = ', '.join(dict.fromkeys(select_parts)) # Use dict.fromkeys to remove duplicates
+
+    # --- Step 4: Build FROM and JOIN clauses ---
     from_clause = 'profiles'
     join_clause = ''
     if needs_levels and 'levels' in schema:
         join_clause = ' JOIN levels ON profiles.profile_id = levels.profile_id'
     elif needs_levels:
-        diagnostics.append('Levels table not found; returning profiles-only columns.')
+        diagnostics.append('Levels table not found, query may fail or return partial results.')
 
+    # --- Step 5: Build WHERE clause ---
     where_clauses = []
     dr = detect_date_range_in_text(q)
     if dr:
         st, en = dr
-        # use inclusive start, exclusive end for SQL ranges (end is start of next month in parse), so adjust
         where_clauses.append(f"profiles.juld >= '{st}' AND profiles.juld < '{en}'")
 
     m2 = re.search(r"near\s+(-?\d+\.?\d*)[, ]+(-?\d+\.?\d*)", q)
     if m2:
-        lat = float(m2.group(1)); lon = float(m2.group(2))
+        lat, lon = float(m2.group(1)), float(m2.group(2))
         where_clauses.append(f"profiles.latitude BETWEEN {lat-1} AND {lat+1}")
         where_clauses.append(f"profiles.longitude BETWEEN {lon-1} AND {lon+1}")
         diagnostics.append('Applied 1° bounding box for provided coordinates')
-
-    sql = f"SELECT {select_clause} FROM {from_clause}{join_clause}"
+    
+    where_clause_str = ""
     if where_clauses:
-        sql += " WHERE " + " AND ".join(where_clauses)
-    sql += f" LIMIT {DEFAULT_LIMIT}"
-    return sql, diagnostics
+        where_clause_str = " WHERE " + " AND ".join(where_clauses)
+
+    # --- Step 6: Assemble the final query in the correct order ---
+    limit_clause = f" LIMIT {DEFAULT_LIMIT}" if not agg else "" # Aggregates don't usually need a LIMIT
+
+    sql = (
+        f"SELECT {select_clause} "
+        f"FROM {from_clause}{join_clause}"
+        f"{where_clause_str}"
+        f"{limit_clause}"
+    )
+    
+    return sanitize_sql(sql), diagnostics
+
 
 
 # -----------------------------
@@ -394,9 +426,15 @@ def rule_based_translator(question: str, schema: Dict[str, List[str]]) -> Tuple[
 def qualify_and_validate(sql: str, schema: Dict[str, List[str]]) -> Tuple[str, Dict[str, str], List[str]]:
     """
     Return (qualified_sql, mapping, unknown_list)
-    - mapping: original_identifier -> canonical name used
-    - unknown_list: identifiers we couldn't place in schema
+    This version is enhanced to recognize and allow dynamically generated aggregate
+    aliases like 'avg_temp_degc', 'max_psal_psu', etc.
     """
+    SAFE_IDENTIFIERS = {
+        "argo", "float", "floats", "dataset", "data",
+        "profile", "profiles", "levels", "result"
+    }
+    AGGREGATE_PREFIXES = ("avg_", "max_", "min_", "count_", "sum_")
+
     mapping: Dict[str, str] = {}
     unknown: Set[str] = set()
     if not sql:
@@ -404,52 +442,43 @@ def qualify_and_validate(sql: str, schema: Dict[str, List[str]]) -> Tuple[str, D
 
     qualified_sql = sql
 
-    # A helper to do safe, full-word token replacements.
     def safe_replace_identifier(text: str, token: str, replacement: str) -> str:
-        # Avoids replacing substrings or function calls like `my_func(token)`
         pattern = rf"\b{re.escape(token)}\b(?!\s*\()"
         return re.sub(pattern, replacement, text)
 
-    # Find all potential identifiers in the query
     identifiers = set(re.findall(r"[a-zA-Z_][a-zA-Z0-9_\.]*", sql))
     
-    # Define the columns that MUST belong to the 'levels' table
     FORCED_LEVELS = {"temp_degc", "psal_psu", "pres_dbar", "level_index"}
 
     for ident in sorted(identifiers, key=len, reverse=True):
-        # Base name is the part after a potential dot (e.g., 'temp_degc' from 'profiles.temp_degc')
         base = ident.split('.')[-1]
         
-        # Skip SQL keywords, functions, and safe terms
+        # --- THIS IS THE NEW, SMARTER LOGIC ---
+        # 1. Check if it's a known safe word or table name
         if base.upper() in SQL_KEYWORDS_AND_FUNCTIONS or base.lower() in SAFE_IDENTIFIERS or base in schema.keys():
             continue
+        # 2. Check if it's a dynamic aggregate alias (e.g., 'avg_temp_degc')
+        if base.lower().startswith(AGGREGATE_PREFIXES):
+            continue
+        # --- END OF NEW LOGIC ---
 
-        # Get the canonical name from synonyms if it exists
         canon = SYNONYMS.get(base.lower(), base)
         if canon != base:
             mapping[ident] = canon
 
-        # --- CORE FIX STARTS HERE ---
-        # If the canonical name is a measurement variable, enforce it belongs to 'levels'
         if canon in FORCED_LEVELS:
-            # This replaces any incorrect qualification (like profiles.temp_degc)
-            # with the correct one (levels.temp_degc).
             qualified_sql = safe_replace_identifier(qualified_sql, ident, f"levels.{canon}")
             continue
-        # --- CORE FIX ENDS HERE ---
 
-        # If it's a canonical column from another table, qualify it
         if canon in CANONICAL_COLUMNS:
-            # Only qualify if it's not already qualified
             if '.' not in ident:
                 table = CANONICAL_COLUMNS.get(canon)
                 if table:
                     qualified_sql = safe_replace_identifier(qualified_sql, ident, f"{table}.{canon}")
                 else:
-                    unknown.add(canon) # Should not happen if CANONICAL_COLUMNS is correct
+                    unknown.add(canon)
             continue
 
-        # If we still can't identify the token, mark it as unknown
         if canon.lower() not in MONTHS and not canon.replace('.', '', 1).isdigit():
              unknown.add(ident)
 
@@ -531,9 +560,7 @@ def build_plot_specs_from_question(question: str, df: Optional[pd.DataFrame], fi
     """
     Robust plot-spec builder for temp vs depth requests.
     - Uses `df` if small enough.
-    - Otherwise attempts a safe, limited SQL sample using filtered_sql's WHERE clause.
-    - Returns list of plot-specs matching frontend expectations:
-      {type: 'scatter', title: ..., x: [...], y: [...], name: ...}
+    - Otherwise attempts a safe, limited, and RANDOMIZED SQL sample for better data representation.
     """
     plots: List[Dict[str, Any]] = []
     if not question or (df is None and not filtered_sql):
@@ -547,162 +574,62 @@ def build_plot_specs_from_question(question: str, df: Optional[pd.DataFrame], fi
     if not (wants_plot and mentions_temp and mentions_depth):
         return plots
 
-    # Helper: detect temp/pressure column names from df if present
-    def find_cols_from_df(dframe: pd.DataFrame):
-        if dframe is None or dframe.empty:
-            return None, None
-        col_temp = None
-        col_pres = None
-        for c in dframe.columns:
-            cl = c.lower()
-            if col_temp is None and ("temp" in cl or "temperature" in cl or "temp_degc" in cl):
-                col_temp = c
-            if col_pres is None and ("pres" in cl or "pressure" in cl or "depth" in cl or "pres_dbar" in cl):
-                col_pres = c
-            if col_temp and col_pres:
-                break
-        return col_temp, col_pres
-
-    col_temp, col_pres = find_cols_from_df(df) if df is not None else (None, None)
-
-    # If df is missing needed cols, attempt to infer from filtered_sql text (names like temp_degc/pres_dbar)
-    if (not col_temp or not col_pres) and filtered_sql:
-        # simple heuristics: look for canonical column names
-        if not col_temp and re.search(r"\btemp_degc\b", filtered_sql, flags=re.I):
-            col_temp = "temp_degc"
-        if not col_pres and re.search(r"\bpres_dbar\b", filtered_sql, flags=re.I):
-            col_pres = "pres_dbar"
-
-    # If still unknown, nothing to do
-    if not col_temp or not col_pres:
-        return plots
-
-    # If df is present and small, use it directly (but cap it)
+    col_temp, col_pres = "temp_degc", "pres_dbar"
     use_df = None
+
+    # STRATEGY 1: Use provided DataFrame if it's small and usable
     if df is not None and not df.empty and len(df) <= PLOT_MAX_ROWS:
-        # ensure numeric conversion
         try:
             df_local = df.copy()
-            df_local[col_temp] = pd.to_numeric(df_local[col_temp], errors='coerce')
-            df_local[col_pres] = pd.to_numeric(df_local[col_pres], errors='coerce')
-            use_df = df_local.dropna(subset=[col_temp, col_pres])
-        except Exception:
-            use_df = df.dropna(subset=[col_temp, col_pres])
+            temp_col_name = next((c for c in df_local.columns if "temp" in c.lower()), None)
+            pres_col_name = next((c for c in df_local.columns if "pres" in c.lower() or "depth" in c.lower()), None)
+            if temp_col_name and pres_col_name:
+                df_local[temp_col_name] = pd.to_numeric(df_local[temp_col_name], errors='coerce')
+                df_local[pres_col_name] = pd.to_numeric(df_local[pres_col_name], errors='coerce')
+                use_df = df_local.rename(columns={temp_col_name: col_temp, pres_col_name: col_pres})
+                use_df = use_df.dropna(subset=[col_temp, col_pres])
+        except Exception as e:
+            logger.warning("Error processing provided DataFrame for plotting: %s", e)
+            use_df = None
 
-    # If df too large or empty, attempt lightweight sample SQL using WHERE clause extracted
-    if use_df is None or use_df.empty:
-        if not engine_local or not filtered_sql:
-            # no engine or no filtered_sql -> can't sample
-            return plots
-        # extract the WHERE clause (helper exists in file)
+    # STRATEGY 2: If df is large, empty, or unusable, sample directly from DB
+    if (use_df is None or use_df.empty) and engine_local and filtered_sql:
         where_clause = _extract_where_clause(filtered_sql) or ""
-        # Build safe sample SQL:
-        # Prefer selecting profile_id if it exists in DB; we'll conservatively request profile_id, pres, temp
-        sample_sql = None
-        # Basic join form to try - this mirrors other places in your code
-        sample_select = f"SELECT profiles.profile_id, levels.pres_dbar, levels.temp_degc FROM profiles JOIN levels ON profiles.profile_id = levels.profile_id {where_clause} ORDER BY profiles.profile_id, levels.pres_dbar LIMIT {PLOT_MAX_ROWS}"
-        sample_sql = sanitize_sql(sample_select)
-        # Execute sample query with protection
+        sample_sql = sanitize_sql(f"""
+            SELECT profiles.profile_id, levels.{col_pres}, levels.{col_temp}
+            FROM profiles JOIN levels ON profiles.profile_id = levels.profile_id
+            {where_clause} ORDER BY RANDOM() LIMIT {PLOT_MAX_ROWS}
+        """)
         try:
-            # Optionally set statement timeout for this session if available (Postgres)
             with engine_local.connect() as conn:
-                # Try to apply a local statement timeout (non-fatal if DB/user lacks permission)
-                try:
-                    # NOTE: this is Postgres-specific; if non-Postgres, it will be ignored
-                    conn.execute(text(f"SET LOCAL statement_timeout = {int(PLOT_SQL_TIMEOUT_MS)}"))
-                except Exception:
-                    pass
+                conn.execute(text(f"SET LOCAL statement_timeout = {int(PLOT_SQL_TIMEOUT_MS)}"))
                 sample_df = pd.read_sql(text(sample_sql), conn)
-                # rename columns to detected ones for downstream
-                # prefer df column names if different
-                if "temp_degc" in sample_df.columns and col_temp != "temp_degc":
-                    sample_df = sample_df.rename(columns={"temp_degc": col_temp})
-                if "pres_dbar" in sample_df.columns and col_pres != "pres_dbar":
-                    sample_df = sample_df.rename(columns={"pres_dbar": col_pres})
-                sample_df[col_temp] = pd.to_numeric(sample_df[col_temp], errors='coerce')
-                sample_df[col_pres] = pd.to_numeric(sample_df[col_pres], errors='coerce')
-                use_df = sample_df.dropna(subset=[col_temp, col_pres])
-        except Exception:
-            # sampling failed - give up gracefully
+                if not sample_df.empty:
+                    sample_df[col_temp] = pd.to_numeric(sample_df[col_temp], errors='coerce')
+                    sample_df[col_pres] = pd.to_numeric(sample_df[col_pres], errors='coerce')
+                    use_df = sample_df.dropna(subset=[col_temp, col_pres])
+        except Exception as e:
+            logger.exception("Plot sampling query failed: %s", e)
             return plots
 
     if use_df is None or use_df.empty:
         return plots
 
-    # Prefer per-profile traces if profile_id present (sample to reasonable points)
-    if "profile_id" in use_df.columns:
-        grouped = use_df.groupby("profile_id")
-        added = 0
-        combined_x = []
-        combined_y = []
-        for pid, g in grouped:
-            if added >= PLOT_MAX_PROFILES:
-                break
-            g_sorted = g.sort_values(col_pres, ascending=False)  # pressure descending often better for plots
-            n = len(g_sorted)
-            if n == 0:
-                continue
-            # sample uniformly across the profile if it's long
-            if n > PLOT_SAMPLE_PER_PROFILE:
-                idx = list(np.linspace(0, n - 1, num=PLOT_SAMPLE_PER_PROFILE, dtype=int))
-                sample_g = g_sorted.iloc[idx]
-            else:
-                sample_g = g_sorted
-            x_vals = sample_g[col_temp].tolist()
-            y_vals = sample_g[col_pres].tolist()
-            if not x_vals or not y_vals:
-                continue
-            plots.append({
-                "type": "scatter",
-                "title": f"Profile {pid}: {col_temp} vs {col_pres}",
-                "x": x_vals,
-                "y": y_vals,
-                "name": str(pid)
-            })
-            combined_x.extend(x_vals)
-            combined_y.extend(y_vals)
-            added += 1
-        # combined trace
-        if combined_x and combined_y:
-            plots.append({
-                "type": "scatter",
-                "title": f"Combined: {col_temp} vs {col_pres}",
-                "x": combined_x,
-                "y": combined_y,
-                "name": "all_profiles"
-            })
-        return plots
+    # Create a single, combined plot from the sampled data
+    plot_df = use_df.sample(n=PLOT_MAX_ROWS) if len(use_df) > PLOT_MAX_ROWS else use_df
+    plot_df = plot_df.sort_values(col_pres, ascending=False)
+    x_vals = plot_df[col_temp].tolist()
+    y_vals = plot_df[col_pres].tolist()
 
-    # If no profile id, we'll aggregate by depth bins to avoid too many points
-    try:
-        # create depth bin field
-        bin_size = max(1, int(PLOT_DEPTH_BIN_SIZE))
-        use_df["_depth_bin"] = (use_df[col_pres].fillna(0) // bin_size) * bin_size
-        agg = use_df.groupby("_depth_bin").agg({col_temp: "mean", col_pres: "mean"}).reset_index().sort_values("_depth_bin")
-        if not agg.empty:
-            plots.append({
-                "type": "scatter",
-                "title": f"Binned avg {col_temp} vs depth ({bin_size} dbar bins)",
-                "x": agg[col_temp].tolist(),
-                "y": agg[col_pres].tolist(),
-                "name": "binned_avg"
-            })
-    except Exception:
-        # fallback to direct scatter of available points but cap count
-        try:
-            sampled = use_df.sort_values(col_pres, ascending=False).head(PLOT_MAX_ROWS)
-            plots.append({
-                "type": "scatter",
-                "title": f"{col_temp} vs {col_pres} (sampled)",
-                "x": sampled[col_temp].tolist(),
-                "y": sampled[col_pres].tolist(),
-                "name": "sampled"
-            })
-        except Exception:
-            pass
-
+    if x_vals and y_vals:
+        plots.append({
+            "type": "scatter",
+            "title": f"Temperature vs. Pressure (Sampled)",
+            "x": x_vals,
+            "y": y_vals,
+            "name": "sampled_data"
+        })
     return plots
-
 
 
 
@@ -808,19 +735,24 @@ def deterministic_aggregate_answer(question: str, df: pd.DataFrame, sql: str, pr
     return f"{phrase}. {follow_up}"
 
 
-def generate_polished_answer(question: str, df: pd.DataFrame, sql: str, provenance: Optional[List[dict]] = None, diagnostics: Optional[List[str]] = None) -> str:
+def generate_polished_answer(question: str, df: pd.DataFrame, sql: str, provenance: Optional[List[dict]] = None, diagnostics: Optional[List[str]] = None, override_summary: Optional[str] = None) -> str:
     try:
         det = deterministic_aggregate_answer(question, df, sql, provenance, diagnostics)
         if det:
             return det
     except Exception as e:
         logger.exception("deterministic_aggregate_answer error: %s", e)
+
     if LANGCHAIN_AVAILABLE and GOOGLE_API_KEY:
         try:
-            stats, _ = compute_stats_and_plots(df) if df is not None else ({}, [])
-            ds = f"Rows: {len(df)}." if df is not None else "No data."
-            if stats:
-                ds += f" Key stats: {json.dumps(stats)}"
+            if override_summary:
+                ds = override_summary
+            else:
+                stats, _ = compute_stats_and_plots(df) if df is not None else ({}, [])
+                ds = f"Rows: {len(df)}." if df is not None else "No data."
+                if stats:
+                    ds += f" Key stats: {json.dumps(stats)}"
+
             prov_ctx = json.dumps(provenance) if provenance else ""
             diag_ctx = json.dumps(diagnostics) if diagnostics else ""
             prompt = (
@@ -843,6 +775,7 @@ def generate_polished_answer(question: str, df: pd.DataFrame, sql: str, provenan
             return out.strip()
         except Exception as e:
             logger.exception("LLM polish failed: %s", e)
+
     if df is None or df.empty:
         return "No results found for your query. Try broadening the date range or checking available columns via /help."
     stats, _ = compute_stats_and_plots(df)
@@ -851,7 +784,7 @@ def generate_polished_answer(question: str, df: pd.DataFrame, sql: str, provenan
         base += " Key numeric statistics are available."
     follow = "You can ask to visualize these results, request aggregates (max/min/avg), or narrow by date/location."
     return f"{base} {follow}"
-
+    
 # -----------------------------
 # Follow-up helpers
 # -----------------------------
