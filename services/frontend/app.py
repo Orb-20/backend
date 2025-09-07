@@ -27,7 +27,8 @@ st.set_page_config(page_title="FloatChat — ARGO Explorer", page_icon="🌊", l
 
 #API_URL = os.environ.get("API_URL", "http://localhost:8001")
 #API_URL = os.getenv("API_URL", "http://floatchat_api:8000/query")
-API_URL = "http://localhost:8001"
+#API_URL = "http://localhost:8001"
+API_URL = "http://api:8000"
 
 QUERY_ENDPOINT = f"{API_URL}/query"
 DRY_RUN_ENDPOINT = f"{API_URL}/query/dry"

@@ -389,6 +389,8 @@ def rule_based_translator(question: str, schema: Dict[str, List[str]]) -> Tuple[
 # -----------------------------
 # Qualification & validation
 # -----------------------------
+# services/api/rag.py
+
 def qualify_and_validate(sql: str, schema: Dict[str, List[str]]) -> Tuple[str, Dict[str, str], List[str]]:
     """
     Return (qualified_sql, mapping, unknown_list)
@@ -402,151 +404,54 @@ def qualify_and_validate(sql: str, schema: Dict[str, List[str]]) -> Tuple[str, D
 
     qualified_sql = sql
 
-    # small helper to do safe token replacements:
-    #  - only replace full-word occurrences
-    #  - do NOT replace when identifier is immediately followed by '(' (function call)
-    #  - do NOT replace when part of a dotted-identifier already qualified
+    # A helper to do safe, full-word token replacements.
     def safe_replace_identifier(text: str, token: str, replacement: str) -> str:
-        pattern = rf"(?<!\.)\b{re.escape(token)}\b(?!\s*\()"
+        # Avoids replacing substrings or function calls like `my_func(token)`
+        pattern = rf"\b{re.escape(token)}\b(?!\s*\()"
         return re.sub(pattern, replacement, text)
 
-    aliases: Set[str] = set()
-    for m in re.finditer(r"(?i)\bAS\s+([a-zA-Z_][a-zA-Z0-9_]*)", sql):
-        aliases.add(m.group(1))
-    for m in re.finditer(r"(?i)\b([a-zA-Z_][a-zA-Z0-9_]*)\s+([a-zA-Z_][a-zA-Z0-9_]*)\b(?=\s|,|$)", sql):
-        left, right = m.group(1), m.group(2)
-        if left in schema.keys():
-            aliases.add(right)
-
+    # Find all potential identifiers in the query
     identifiers = set(re.findall(r"[a-zA-Z_][a-zA-Z0-9_\.]*", sql))
-
-    # explicit list of measurement columns which MUST come from 'levels' table
+    
+    # Define the columns that MUST belong to the 'levels' table
     FORCED_LEVELS = {"temp_degc", "psal_psu", "pres_dbar", "level_index"}
 
     for ident in sorted(identifiers, key=len, reverse=True):
+        # Base name is the part after a potential dot (e.g., 'temp_degc' from 'profiles.temp_degc')
         base = ident.split('.')[-1]
-
-        if base.upper() in SQL_KEYWORDS_AND_FUNCTIONS:
+        
+        # Skip SQL keywords, functions, and safe terms
+        if base.upper() in SQL_KEYWORDS_AND_FUNCTIONS or base.lower() in SAFE_IDENTIFIERS or base in schema.keys():
             continue
-        if base in aliases or base.lower() in SAFE_IDENTIFIERS:
-            continue
 
-        low = base.lower()
-
-        # handle synonyms first (if you have synonyms map)
-        if low in SYNONYMS:
-            canon = SYNONYMS[low]
+        # Get the canonical name from synonyms if it exists
+        canon = SYNONYMS.get(base.lower(), base)
+        if canon != base:
             mapping[ident] = canon
-            # force measurement vars to levels
-            if canon in FORCED_LEVELS:
-                qualified_sql = safe_replace_identifier(qualified_sql, ident, f"levels.{canon}")
-            else:
-                containing = [t for t, c in schema.items() if canon in c]
-                if containing:
-                    table = containing[0]
+
+        # --- CORE FIX STARTS HERE ---
+        # If the canonical name is a measurement variable, enforce it belongs to 'levels'
+        if canon in FORCED_LEVELS:
+            # This replaces any incorrect qualification (like profiles.temp_degc)
+            # with the correct one (levels.temp_degc).
+            qualified_sql = safe_replace_identifier(qualified_sql, ident, f"levels.{canon}")
+            continue
+        # --- CORE FIX ENDS HERE ---
+
+        # If it's a canonical column from another table, qualify it
+        if canon in CANONICAL_COLUMNS:
+            # Only qualify if it's not already qualified
+            if '.' not in ident:
+                table = CANONICAL_COLUMNS.get(canon)
+                if table:
                     qualified_sql = safe_replace_identifier(qualified_sql, ident, f"{table}.{canon}")
                 else:
-                    # leave canonical name without table if not found
-                    qualified_sql = safe_replace_identifier(qualified_sql, ident, canon)
+                    unknown.add(canon) # Should not happen if CANONICAL_COLUMNS is correct
             continue
 
-        # if it's a canonical column (present in your canonical set)
-        if base in CANONICAL_COLUMNS:
-            # don't re-qualify already-qualified names
-            if '.' in ident:
-                continue
-
-            # force measurement columns to levels (skip schema lookup)
-            if base in FORCED_LEVELS:
-                qualified_sql = safe_replace_identifier(qualified_sql, base, f"levels.{base}")
-                continue
-
-            # otherwise use discovered schema mapping if present
-            containing = [t for t, c in schema.items() if base in c]
-            if containing:
-                table = containing[0]
-                qualified_sql = safe_replace_identifier(qualified_sql, base, f"{table}.{base}")
-            else:
-                unknown.add(base)
-            continue
-
-        # if base equals a table name or numeric constant, skip
-        if base in schema.keys():
-            continue
-        if re.match(r"^\d+$", base):
-            continue
-
-        # fallback: unknown identifier
-        unknown.add(base)
-
-    return qualified_sql, mapping, sorted(list(unknown))
-    mapping: Dict[str, str] = {}
-    unknown: Set[str] = set()
-    if not sql:
-        return "", mapping, []
-
-    qualified_sql = sql
-    aliases: Set[str] = set()
-
-    # collect aliases
-    for m in re.finditer(r"(?i)\bAS\s+([a-zA-Z_][a-zA-Z0-9_]*)", sql):
-        aliases.add(m.group(1))
-    for m in re.finditer(r"(?i)\b([a-zA-Z_][a-zA-Z0-9_]*)\s+([a-zA-Z_][a-zA-Z0-9_]*)\b(?=\s|,|$)", sql):
-        left, right = m.group(1), m.group(2)
-        if left in schema.keys():
-            aliases.add(right)
-
-    identifiers = set(re.findall(r"[a-zA-Z_][a-zA-Z0-9_\.]*", sql))
-
-    for ident in sorted(identifiers, key=len, reverse=True):
-        base = ident.split('.')[-1]
-
-        if base.upper() in SQL_KEYWORDS_AND_FUNCTIONS:
-            continue
-        if base in aliases or base.lower() in SAFE_IDENTIFIERS:
-            continue
-
-        low = base.lower()
-        # Handle synonyms
-        if low in SYNONYMS:
-            canon = SYNONYMS[low]
-            mapping[ident] = canon
-            # Force measurement vars to levels.*
-            if canon in ['temp_degc', 'psal_psu', 'pres_dbar']:
-                qualified_sql = re.sub(rf"\b{re.escape(ident)}\b", f"levels.{canon}", qualified_sql)
-            else:
-                containing = [t for t, c in schema.items() if canon in c]
-                if containing:
-                    table = containing[0]
-                    qualified_sql = re.sub(rf"\b{re.escape(ident)}\b", f"{table}.{canon}", qualified_sql)
-                else:
-                    qualified_sql = re.sub(rf"\b{re.escape(ident)}\b", canon, qualified_sql)
-            continue
-
-        # Handle canonical columns
-        if base in CANONICAL_COLUMNS:
-            if '.' in ident:
-                continue
-
-            # 🔒 Force measurements to levels.*
-            if base in ['temp_degc', 'psal_psu', 'pres_dbar']:
-                qualified_sql = re.sub(rf"\b{re.escape(base)}\b", f"levels.{base}", qualified_sql)
-                continue
-
-            containing = [t for t, c in schema.items() if base in c]
-            if containing:
-                table = containing[0]
-                qualified_sql = re.sub(rf"\b{re.escape(base)}\b", f"{table}.{base}", qualified_sql)
-            else:
-                unknown.add(base)
-            continue
-
-        if base in schema.keys():
-            continue
-        if re.match(r"^\d+$", base):
-            continue
-
-        unknown.add(base)
+        # If we still can't identify the token, mark it as unknown
+        if canon.lower() not in MONTHS and not canon.replace('.', '', 1).isdigit():
+             unknown.add(ident)
 
     return qualified_sql, mapping, sorted(list(unknown))
 
